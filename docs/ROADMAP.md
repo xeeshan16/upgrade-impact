@@ -19,10 +19,14 @@ trustworthy comes first.
 - [ ] **String-addressed APIs.** Index string literals passed to a package's
   calls (`octokit.request("GET /projects/{id}")`, event names, config keys)
   so claims that name routes or keys can reach them.
-- [ ] **Hold "no impact" when the notes are thin.** A major bump whose notes
+- [x] **Hold "no impact" when the notes are thin.** A major bump whose notes
   have no breaking-looking line, or that only bump a dependency ("updated
   workbox to 7"), should say "review: notes do not list breaking changes"
   rather than "no impact". Measure on new cases, not the test split.
+  *Done after 0.1.0, measured on the dev split without a model (README).*
+- [ ] **Measure the thin-notes checks with a model** on a dev sample, and
+  look for a cheaper signal than "major with quiet notes" (for example notes
+  that cover fewer of the released versions than the bump spans).
 - [ ] **Deprecation history.** When a release note says "the deprecated `app`
   argument has now been removed", read the earlier notes (outside the bump's
   range) that introduced the deprecation and name the API and its

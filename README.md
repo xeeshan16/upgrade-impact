@@ -244,7 +244,10 @@ flowchart LR
    uses from the package. A "yes" in that reading becomes a claim like any
    other. Runtime claims are checked against the same floor. Every ruled-out
    line is listed with who ruled it out and why, and the report says what
-   keeps a bump at "review". See
+   keeps a bump at "review". Silence is not enough either: a major version
+   whose notes list no breaking change, and a note line that raises a
+   dependency to a new major ("Updated workbox to 7"), keep the bump at
+   "review" with that reason. See
    [ADR 0004](docs/adr/0004-earning-no-impact.md).
 8. **Untrusted notes.** Release notes and PR bodies are written by whoever
    publishes the package. They are fenced with a content-derived marker and
@@ -282,7 +285,7 @@ case, model calls and tokens. 95% intervals resample repositories.
 
 ```bash
 uv run upgrade-impact eval data/cases.jsonl --split dev --model qwen2.5:7b
-uv run upgrade-impact eval data/cases.jsonl --split dev --no-llm   # grep baselines only
+uv run upgrade-impact eval data/cases.jsonl --split dev --no-llm   # no-model systems only
 # the held-out numbers below:
 uv run upgrade-impact eval data/cases.jsonl --split test --per-label 10 --model qwen2.5:7b
 ```
@@ -345,6 +348,32 @@ about 12.5 minutes per bump on the CPU runner; the naive prompt made 20.
   ranking. These failure causes were found by reading held-out output, so a
   fix for them has to be measured on new cases (see the
   [roadmap](docs/ROADMAP.md)).
+
+### After 0.1.0: thin release notes (dev split, no model)
+
+Two of the five wrong "no impact" answers above were majors whose notes
+describe no break, and one was a dependency raised to a new major. Since
+0.1.0 both hold the bump at "review" (ADR 0004, amendment). Measured on the
+whole **dev split** (120 bumps from 22 repositories, 23 impact and 97 clean;
+the held-out split is not re-scored for a fix found by reading it) with the
+tool's no-model path, which `eval --no-llm` now reports as
+`upgrade-impact (no model)`
+([run 46888184841](https://github.com/xeeshan16/upgrade-impact/actions/runs/46888184841),
+commit `d594c87`):
+
+| Check | Impact cases it alone holds at "review" | Clean cases it alone holds |
+|---|---|---|
+| major version, notes list no breaking change | 4 of 23 | 12 of 97 |
+| a dependency raised to a new major | 0 of 23 | 1 of 97 |
+
+Without the model, "no impact" answers went from 31 (5 of them impact cases)
+to 14 (1 impact case): the checks remove 4 of the 5 wrong ones and cost 13 of
+the 26 right ones, which become "review". The dependency check fires on 3
+impact and 12 clean bumps, but always alongside another cause except once,
+so on this split it is cheap and earns nothing measurable; it is kept for the
+held-out case that motivated it. With a model, "thin notes" fires only when
+extraction also finds no claim, so its cost there should be lower; that has
+not been measured yet.
 
 ### Development history (dev split)
 
@@ -423,10 +452,14 @@ on a span.
 ## Limitations
 
 - "No impact" can be wrong: on the held-out sample it was the answer for 5
-  impact cases (see [Evaluation](#held-out-results-v010)). Import-path
-  changes (`pkg/lib/x` deep imports), string-addressed APIs (REST routes,
-  event names), breaking changes in a dependency's own dependencies and
-  release notes that do not mention the break are not caught.
+  impact cases (see [Evaluation](#held-out-results-v010)). Majors with quiet
+  notes and dependencies raised to a new major now stay at "review"
+  ([dev-split numbers](#after-010-thin-release-notes-dev-split-no-model)),
+  but import-path changes (`pkg/lib/x` deep imports), string-addressed APIs
+  (REST routes, event names), dependency changes the notes do not mention,
+  and breaks in minor releases whose notes do not mention them are still not
+  caught. Holding quiet majors costs clean bumps too: without a model, half
+  of the dev split's clean "no impact" answers became "review".
 - Real-model numbers come from a 20-case held-out sample with a 7B local
   model on a CPU runner; a larger or hosted model has not been measured. The
   dataset's labels are what maintainers changed on the PR, which includes some

@@ -84,3 +84,39 @@ reading off.
 - **Dismiss lines whose identifiers the code never uses, without a model.**
   Deterministic, but most housekeeping lines name nothing at all, so it
   would clear little; it is kept as the guard instead of the decision.
+
+## Amendment (2026-12-02): silence in the notes is not "no impact"
+
+The held-out eval found the other way a "no impact" goes wrong: nothing was
+skipped, because the notes never describe the break. Of the 5 impact cases
+called "no impact", two were majors with 4- and 8-line notes that list no
+breaking change, and one was `vite-plugin-pwa` raising workbox to a new
+major. The rules above only ever looked at lines that *are* there.
+
+Two more deterministic, one-sided checks (`src/upgrade_impact/gaps.py`):
+
+1. **Quiet majors.** A bump that crosses a semver breaking boundary (new
+   major, new minor on 0.x, new patch on 0.0.x) whose notes contain no
+   breaking-looking line (a "Breaking changes" heading counts) and gave no
+   verified claim is "review: major version, but the notes list no breaking
+   change". A verified claim, even one that matches nothing, is something
+   the answer was checked against, so it lifts this check.
+2. **Dependency majors.** A note line that raises a runtime dependency to a
+   new major (`from 5.28.4 to 6.0.1`, or `to 7`, `to v7.0.0`, `to React 18`
+   at the end of a clause) and that no verified claim cites keeps the bump at
+   "review" and is listed. The second reading may not dismiss it: whether
+   the dependency's break reaches this code is in the dependency's notes,
+   which neither reading has seen. Dev dependencies (`deps-dev`), CI actions,
+   type stubs, linters, test runners, build tools and the runtimes (left to
+   the runtime check) are skipped.
+
+Measured without a model on the whole dev split (README, "After 0.1.0"):
+quiet majors alone hold 4 of 23 impact and 12 of 97 clean bumps; dependency
+majors alone hold 0 and 1. That removes 4 of the 5 wrong "no impact" answers
+of the no-model path and costs half of its right ones. The trade is the one
+this ADR already makes: a wrong "no impact" ships a break, a wrong "review"
+costs a read, and the report says why it is "review".
+
+Not covered: minor releases that break without saying so, and dependency
+changes the notes do not mention. Both need evidence from outside the
+package's own notes (the dependency's notes, the published API surface).

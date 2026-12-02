@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- "No impact" now needs release notes that say something. A major version
+  (new major, new minor on 0.x, new patch on 0.0.x) whose notes have no
+  breaking-looking line and gave no verified claim is "review: major version,
+  but the notes list no breaking change". A note line that raises a runtime
+  dependency to a new major ("Updated workbox to 7", "Bump undici from 5.28.4
+  to 6.0.1") and that no claim cites is "review" too, can't be ruled out by
+  the second reading, and is listed in the text and Markdown reports and in
+  the MCP assessment (`dependency_major_note_lines`). Dev dependencies, CI
+  actions, type stubs and common tooling are skipped.
+
+### Added
+
+- `eval --no-llm` also runs the tool's own no-model path, reported as
+  `upgrade-impact (no model)`, so the baselines workflow shows each review
+  cause's firing rate per label on a whole split.
+- The eval counts the cases each review cause holds at "review" on its own
+  (`review_sole_causes`): what that check costs in "no impact" answers.
+
 ## [0.1.0] - 2026-11-27
 
 First release (`7d4892f`; the annotated `v0.1.0` tag is to be pushed by the

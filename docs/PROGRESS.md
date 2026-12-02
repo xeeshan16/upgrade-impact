@@ -493,3 +493,33 @@ Verified:
   (baselines).
 - The `v0.1.0` tag push was refused (HTTP 403); the maintainer pushes it:
   `git tag -a v0.1.0 7d4892f -m "upgrade-impact 0.1.0" && git push origin v0.1.0`.
+
+## Maintenance — 2026-12-02: thin release notes no longer earn "no impact"
+
+Why: the held-out eval's worst result was "no impact" on 5 of 10 breaking
+bumps. Three of those came from notes that never describe the break (two
+quiet majors, one dependency raised to a new major); the ROADMAP's third
+"Answers" item.
+
+Built:
+
+- `gaps.py`: quiet majors (a semver-major bump whose notes have no
+  breaking-looking line and gave no verified claim) and dependency majors
+  (note lines raising a runtime dependency to a new major, tooling and dev
+  dependencies skipped) become review causes `thin_notes` and `dependency`,
+  with their own reasons; dependency lines can't be dismissed by the second
+  reading and are listed in the text, Markdown and MCP output
+  (`d069aa4`). ADR 0004 amendment.
+- `eval --no-llm` runs the tool's no-model path as
+  `upgrade-impact (no model)` (`5627dc4`), and the eval counts the cases a
+  cause alone holds at "review" (`d594c87`), which is what a check costs.
+
+Measured (dev split, 120 cases, no model, baselines run
+[46888184841](https://github.com/xeeshan16/upgrade-impact/actions/runs/46888184841)):
+quiet majors alone hold 4 of 23 impact and 12 of 97 clean bumps; dependency
+majors alone hold 0 and 1. The no-model path's "no impact" answers went from
+31 (5 impact) to 14 (1 impact). Not re-scored on the test split, because the
+causes were found by reading it. Not yet measured with a model.
+
+Verified locally: ruff, ruff format, mypy strict, 412 tests (35 new). In CI:
+green on `5627dc4` and `d594c87`.
