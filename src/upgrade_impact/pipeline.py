@@ -18,6 +18,7 @@ from upgrade_impact.adjudicate import SourceFiles, adjudicate
 from upgrade_impact.bump import FileDiff, patch_lines, resolve_bumps, split_unified_diff
 from upgrade_impact.config import Settings
 from upgrade_impact.extract import extract_claims, uncovered_lines, verify_claims
+from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
 from upgrade_impact.index.python import import_names_for, index_repository
@@ -254,6 +255,7 @@ def check_bump(
     if chat is None or not notes.lines:
         # Without a model, the lines that read like breaking changes are the summary.
         _settle_uncovered(report, notes, uncovered_lines(notes, []), floor, bump)
+        _settle_gaps(report, notes, [], bump)
         return report
     with telemetry.stage("extract", provider=chat.provider, model=chat.model) as stage:
         extraction = extract_claims(
@@ -302,6 +304,7 @@ def check_bump(
         floor,
         bump,
     )
+    _settle_gaps(report, notes, claims, bump)
     return report
 
 
@@ -432,6 +435,13 @@ def _settle_uncovered(
     report.uncovered = [
         line for n in unclaimed if n not in gone and (line := notes.line(n)) is not None
     ]
+
+
+def _settle_gaps(report: BumpReport, notes: ReleaseNotes, claims: list[Claim], bump: Bump) -> None:
+    """Notes too thin to earn "no impact" (see :mod:`.gaps`): dependency majors no
+    claim cites, and major versions whose notes list no breaking change."""
+    report.dependencies = dependency_lines(notes, claims, bump.package)
+    report.thin_notes = thin_notes(bump, notes, claims, report.dependencies)
 
 
 def run_check(

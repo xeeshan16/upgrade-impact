@@ -11,6 +11,7 @@ from upgrade_impact.models import (
     Match,
     MatchStrength,
     ModelRun,
+    NoteLine,
     Report,
 )
 
@@ -208,6 +209,23 @@ def _text_uncovered(report: BumpReport) -> list[str]:
     return out
 
 
+def _text_dependencies(report: BumpReport) -> list[str]:
+    if not report.dependencies:
+        return []
+    out = [
+        "",
+        f"[dependency] {len(report.dependencies)} note line(s) raise a dependency to a new "
+        "major version; its own release notes were not read, so check them by hand:",
+    ]
+    out.extend(
+        f"  N{note.n} ({note.version}): {note.text.strip()}"
+        for note in report.dependencies[:MAX_MATCHES_SHOWN]
+    )
+    if len(report.dependencies) > MAX_MATCHES_SHOWN:
+        out.append(f"  ... and {len(report.dependencies) - MAX_MATCHES_SHOWN} more")
+    return out
+
+
 def _text_dismissed(report: BumpReport) -> list[str]:
     if not report.dismissed:
         return []
@@ -283,6 +301,7 @@ def render_text(report: Report) -> str:
         for result in bump_report.results:
             out.extend(_text_result(result))
         out.extend(_text_uncovered(bump_report))
+        out.extend(_text_dependencies(bump_report))
         out.extend(_text_dismissed(bump_report))
         lines = _run_lines(bump_report)
         if lines:
@@ -320,6 +339,16 @@ def render_markdown(report: Report) -> str:
     if total := total_line(report):
         out.append(f"<sub>{total}</sub>")
     return "\n".join(out).rstrip() + "\n"
+
+
+def _markdown_note_list(title: str, notes: list[NoteLine]) -> list[str]:
+    if not notes:
+        return []
+    out = [title, ""]
+    out.extend(
+        f"- N{note.n} ({note.version}): {note.text.strip()}" for note in notes[:MAX_MATCHES_SHOWN]
+    )
+    return [*out, ""]
 
 
 def _markdown_bumps(report: Report) -> list[str]:
@@ -373,15 +402,20 @@ def _markdown_bumps(report: Report) -> list[str]:
                     f"{cites.replace('|', chr(92) + '|')} | {code.replace('|', chr(92) + '|')} |"
                 )
             out.append("")
-        if bump_report.uncovered:
-            out.append(
+        out.extend(
+            _markdown_note_list(
                 "Note lines that read like breaking changes but no verified claim cites "
-                "(check by hand):"
+                "(check by hand):",
+                bump_report.uncovered,
             )
-            out.append("")
-            for note in bump_report.uncovered[:MAX_MATCHES_SHOWN]:
-                out.append(f"- N{note.n} ({note.version}): {note.text.strip()}")
-            out.append("")
+        )
+        out.extend(
+            _markdown_note_list(
+                "Note lines that raise a dependency to a new major version (read that "
+                "dependency's release notes):",
+                bump_report.dependencies,
+            )
+        )
         if bump_report.dismissed:
             out.append(
                 "<details><summary>Breaking-looking note lines ruled out "

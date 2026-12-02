@@ -647,6 +647,9 @@ def assessment(report: Report) -> dict[str, Any]:
                 "unclaimed_note_lines": [
                     {"line": n.n, "text": _clip(n.text)} for n in b.uncovered[:20]
                 ],
+                "dependency_major_note_lines": [
+                    {"line": n.n, "text": _clip(n.text)} for n in b.dependencies[:20]
+                ],
                 "instruction_like_note_lines": [n.n for n in b.suspicious],
                 "warnings": b.warnings,
             }

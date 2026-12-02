@@ -330,6 +330,17 @@ class BumpReport(BaseModel):
         default_factory=list,
         description="Note lines that read like instructions to a model (prompt injection).",
     )
+    dependencies: list[NoteLine] = Field(
+        default_factory=list,
+        description="Note lines that raise a runtime dependency to a new major version and "
+        "that no verified claim cites. The break, if any, is in that dependency's notes, so "
+        "these lines are never dismissed and keep the bump from 'no impact'.",
+    )
+    thin_notes: bool = Field(
+        default=False,
+        description="A major version whose notes list no breaking change and gave no "
+        "verified claim: nothing to clear the bump with, so it is 'review', not 'no impact'.",
+    )
     index: IndexStats = Field(default_factory=IndexStats)
     model: ModelRun | None = None
     adjudication: ModelRun | None = Field(
@@ -366,8 +377,10 @@ class BumpReport(BaseModel):
         """What keeps the answer at "review" rather than "no impact", counted by cause:
         ``possible`` (claims with unconfirmed matches), ``no_api`` (claims naming no API,
         of which ``runtime`` are about the runtime), ``unclaimed`` (breaking-looking note
-        lines no claim covers), ``suspicious`` (note lines that read like injection) and
-        ``budget`` (model stages skipped when the time budget ran out)."""
+        lines no claim covers), ``suspicious`` (note lines that read like injection),
+        ``dependency`` (note lines raising a dependency to a new major), ``thin_notes`` (a
+        major version whose notes list no breaking change) and ``budget`` (model stages
+        skipped when the time budget ran out)."""
         needs = [r for r in self.results if r.status == ClaimStatus.NEEDS_REVIEW]
         causes = {
             "possible": self.count(ClaimStatus.POSSIBLE),
@@ -375,6 +388,8 @@ class BumpReport(BaseModel):
             "runtime": sum(1 for r in needs if r.runtime is not None),
             "unclaimed": len(self.uncovered),
             "suspicious": len(self.suspicious) if self.notes_lines else 0,
+            "dependency": len(self.dependencies),
+            "thin_notes": int(self.thin_notes and bool(self.notes_lines)),
             "budget": len(self.skipped) if self.notes_lines else 0,
         }
         return {k: v for k, v in causes.items() if v}
@@ -395,6 +410,10 @@ class BumpReport(BaseModel):
             reasons.append(f"{n} unclaimed breaking-looking note line(s)")
         if n := causes.get("suspicious"):
             reasons.append(f"{n} note line(s) read like instructions to a model")
+        if n := causes.get("dependency"):
+            reasons.append(f"{n} note line(s) raise a dependency to a new major version")
+        if causes.get("thin_notes"):
+            reasons.append("major version, but the notes list no breaking change")
         if causes.get("budget"):
             reasons.append(f"time budget ran out before: {', '.join(self.skipped)}")
         return reasons
