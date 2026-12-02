@@ -346,12 +346,17 @@ def describe_claim(result: ClaimResult) -> str:
 
 
 class UpgradeImpact:
+    """The tool itself. With no model (``chat=None``) it runs its deterministic path:
+    no claims, every breaking-looking line unclaimed, plus the runtime, injection and
+    thin-notes checks. That variant shows how often each "review" cause fires per
+    label without spending a model call."""
+
     name = "upgrade-impact"
     needs_model = True
 
     def __init__(
         self,
-        chat: ChatModel,
+        chat: ChatModel | None,
         settings: Settings,
         registry: RegistryClient,
         github: GitHubClient,
@@ -363,7 +368,10 @@ class UpgradeImpact:
         self.registry = registry
         self.github = github
         self.review = review
-        if not review:
+        if chat is None:
+            self.name = "upgrade-impact (no model)"
+            self.needs_model = False
+        elif not review:
             self.name = "upgrade-impact (no review)"
 
     def predict(self, ctx: CaseContext) -> Prediction:

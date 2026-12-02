@@ -1,6 +1,7 @@
 name: baselines
 
-# Scores the systems that need no model (import-grep, symbol-grep) on a whole
+# Scores the systems that need no model (import-grep, symbol-grep, and
+# upgrade-impact's own no-model path, which counts each "review" cause) on a whole
 # split. Manual only: the held-out test split is scored once, for the release
 # numbers, and never used to tune anything.
 

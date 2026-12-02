@@ -211,7 +211,9 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--model", help="model name")
     evaluate.add_argument("--base-url", help="OpenAI-compatible base URL")
     evaluate.add_argument(
-        "--no-llm", action="store_true", help="run only the systems that need no model"
+        "--no-llm",
+        action="store_true",
+        help="run only the systems that need no model (upgrade-impact runs its no-model path)",
     )
     evaluate.add_argument(
         "--no-cache", action="store_true", help="do not read or write the model reply cache"
@@ -425,7 +427,8 @@ def _eval(args: argparse.Namespace) -> int:
     if chat is not None and settings.llm_cache == "on" and not args.no_cache:
         chat = CachingChat(chat, cache_dir / "llm")
     factories: dict[str, System | None] = {
-        "upgrade-impact": UpgradeImpact(chat, settings, registry, github) if chat else None,
+        # With --no-llm this is the deterministic path, reported as "upgrade-impact (no model)".
+        "upgrade-impact": UpgradeImpact(chat, settings, registry, github),
         "import-grep": ImportGrep(),
         "symbol-grep": SymbolGrep(),
         "naive-prompt": NaivePrompt(chat, max_output_tokens=settings.max_output_tokens)

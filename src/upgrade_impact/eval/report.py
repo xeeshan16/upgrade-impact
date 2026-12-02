@@ -26,6 +26,9 @@ _CAUSES = {
     "runtime": "of which runtime",
     "unclaimed": "unclaimed note lines",
     "suspicious": "injection-like note lines",
+    "dependency": "dependency majors",
+    "thin_notes": "major with no listed break",
+    "budget": "time budget",
 }
 
 

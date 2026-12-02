@@ -153,3 +153,21 @@ def test_eval_rejects_unknown_systems_and_empty_splits(
     assert "unknown system(s): magic" in capsys.readouterr().err
     assert main(["eval", str(dataset), "--split", "all", "--label", "impact", "--limit", "0"]) == 2
     assert "no cases" in capsys.readouterr().err
+
+
+def test_eval_without_a_model_runs_the_tools_deterministic_path(env: Path, tmp_path: Path) -> None:
+    dataset = tmp_path / "cases.jsonl"
+    assert main(["mine", "acme/app", "-o", str(dataset), "--since", ""]) == 0
+    _seed_notes(dataset, env)
+    out = tmp_path / "e"
+    code = main(
+        ["eval", str(dataset), "--split", "all", "--no-llm", "--out", str(out), "--bootstrap", "10"]
+    )
+    assert code == 0
+    summary = json.loads((out / "summary.json").read_text())
+    assert sorted(summary["systems"]) == ["import-grep", "symbol-grep", "upgrade-impact (no model)"]
+    entry = summary["systems"]["upgrade-impact (no model)"]
+    assert entry["calls"] == 0
+    assert entry["errors"] == 0
+    # Every case gets the tool's own answer, so each "review" cause can be counted per label.
+    assert sum(sum(v.values()) for v in entry["verdicts"].values()) == 3
