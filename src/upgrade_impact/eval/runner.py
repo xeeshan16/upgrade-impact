@@ -105,6 +105,7 @@ class EvalResult:
             if any(verdicts.values()):
                 entry["verdicts"] = {k: dict(v) for k, v in verdicts.items()}
             causes: dict[str, Counter[str]] = {"impact": Counter(), "no_impact": Counter()}
+            sole: dict[str, Counter[str]] = {"impact": Counter(), "no_impact": Counter()}
             dismissed: Counter[str] = Counter()
             for r in scored:
                 p = r.predictions.get(system)
@@ -112,9 +113,15 @@ class EvalResult:
                     continue
                 # Cases (not claims) per cause: how many "review" answers each cause held up.
                 causes[r.case.label.value].update(p.causes.keys())
+                # A cause that alone holds a case is what stands between it and "no impact"
+                # ("runtime" is a subset of "no_api", so it does not count as a second cause).
+                held = set(p.causes) - {"runtime"}
+                if len(held) == 1:
+                    sole[r.case.label.value].update(held)
                 dismissed.update(p.dismissed)
             if any(causes.values()):
                 entry["review_causes"] = {k: dict(v) for k, v in causes.items()}
+                entry["review_sole_causes"] = {k: dict(v) for k, v in sole.items()}
             if dismissed:
                 entry["dismissed_lines"] = dict(dismissed)
             flagged = [

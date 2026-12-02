@@ -171,3 +171,6 @@ def test_eval_without_a_model_runs_the_tools_deterministic_path(env: Path, tmp_p
     assert entry["errors"] == 0
     # Every case gets the tool's own answer, so each "review" cause can be counted per label.
     assert sum(sum(v.values()) for v in entry["verdicts"].values()) == 3
+    held = sum(sum(v.values()) for v in entry["review_causes"].values())
+    alone = sum(sum(v.values()) for v in entry["review_sole_causes"].values())
+    assert 0 < alone <= held  # one note line per case here, so each review has one cause

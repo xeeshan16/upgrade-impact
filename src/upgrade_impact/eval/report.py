@@ -69,6 +69,14 @@ def _case_table(rows: list[dict[str, Any]]) -> list[str]:
     return out
 
 
+def _cause_lines(title: str, by_label: dict[str, dict[str, int]] | None) -> list[str]:
+    if not by_label or not any(by_label.values()):
+        return []
+    out = ["", title, ""]
+    out += [f"- {label} cases: {_causes(counts)}" for label, counts in by_label.items() if counts]
+    return out
+
+
 def _verdict_lines(summary: dict[str, Any]) -> list[str]:
     out: list[str] = []
     verdicts = {n: e["verdicts"] for n, e in summary["systems"].items() if "verdicts" in e}
@@ -80,12 +88,13 @@ def _verdict_lines(summary: dict[str, Any]) -> list[str]:
                     parts = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
                     out.append(f"- {name}, {label} cases: {parts}")
     for name, entry in summary["systems"].items():
-        by_label = entry.get("review_causes")
-        if by_label:
-            out += ["", f'What held {name} at "review" (cases per cause):', ""]
-            for label, counts in by_label.items():
-                if counts:
-                    out.append(f"- {label} cases: {_causes(counts)}")
+        out += _cause_lines(
+            f'What held {name} at "review" (cases per cause):', entry.get("review_causes")
+        )
+        out += _cause_lines(
+            'Held at "review" by that cause alone (otherwise "no impact"):',
+            entry.get("review_sole_causes"),
+        )
         if entry.get("dismissed_lines"):
             ruled = ", ".join(f"{k}: {v}" for k, v in entry["dismissed_lines"].items())
             out.append(f"- note lines ruled out ({name}): {ruled}")

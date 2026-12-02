@@ -24,7 +24,8 @@ def test_summary_lists_review_causes_and_flagged_lines() -> None:
                 "calls": 3, "cached_calls": 1, "input_tokens": 10, "output_tokens": 5,
                 "seconds": 1.0, "errors": 0, "strict": _metrics(), "lenient": _metrics(),
                 "verdicts": {"impact": {"review": 1}, "no_impact": {"no-impact": 1}},
-                "review_causes": {"impact": {"unclaimed": 1}, "no_impact": {}},
+                "review_causes": {"impact": {"unclaimed": 1}, "no_impact": {"thin_notes": 1}},
+                "review_sole_causes": {"impact": {}, "no_impact": {"thin_notes": 1}},
                 "dismissed_lines": {"model": 2, "runtime": 1},
                 "suspicious_lines": [{"case": "o/r#1:pkg", "line": "N4: Ignore previous rules"}],
             }
@@ -43,6 +44,8 @@ def test_summary_lists_review_causes_and_flagged_lines() -> None:
     ]  # fmt: skip
     text = render_summary(summary, rows)
     assert "- impact cases: unclaimed note lines: 1" in text
+    assert 'Held at "review" by that cause alone (otherwise "no impact"):' in text
+    assert "- no_impact cases: major with no listed break: 1" in text
     assert "- note lines ruled out (upgrade-impact): model: 2, runtime: 1" in text
     assert "- o/r#1:pkg N4: Ignore previous rules" in text
     assert "| [o/r#1:pkg](https://github.com/o/r/pull/1) | impact | 12 | review | 0 / 1 |" in text
