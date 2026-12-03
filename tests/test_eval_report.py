@@ -51,3 +51,20 @@ def test_summary_lists_review_causes_and_flagged_lines() -> None:
     assert "| [o/r#1:pkg](https://github.com/o/r/pull/1) | impact | 12 | review | 0 / 1 |" in text
     assert "  - C1 not_found removed [Client.get] N3: get was removed" in text
     assert render_summary(summary, rows * 41).count("| [o/r#1:pkg]") == 0  # too many rows
+
+
+def test_summary_counts_cases_with_migration_guides() -> None:
+    summary = {
+        "cases_scored": 2, "repositories": 2, "impact_cases": 1, "no_impact_cases": 1,
+        "window": 2, "systems": {},
+        "guides": {
+            "impact": {"cases_read": 1, "cases_unread": 0},
+            "no_impact": {"cases_read": 0, "cases_unread": 1},
+        },
+    }  # fmt: skip
+    text = render_summary(summary)
+    assert "Migration guides linked from the notes of major bumps (cases):" in text
+    assert "- impact: read 1, linked but not read 0" in text
+    assert "- no_impact: read 0, linked but not read 1" in text
+    quiet = {**summary, "guides": {"impact": {"cases_read": 0, "cases_unread": 0}}}
+    assert "Migration guides" not in render_summary(quiet)

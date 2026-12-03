@@ -63,6 +63,8 @@ class CaseRecord:
     case: Case
     predictions: dict[str, Prediction] = field(default_factory=dict)
     notes_lines: int = 0
+    guides_read: int = 0
+    guides_unread: int = 0
     error: str | None = None
 
 
@@ -91,6 +93,16 @@ class EvalResult:
             "no_impact_cases": sum(r.case.label == Label.NO_IMPACT for r in scored),
             "repositories": len({r.case.repo for r in scored}),
             "case_errors": {r.case.id: r.error for r in self.records if r.error},
+            # Migration guides followed from the notes (major bumps only), by case label.
+            "guides": {
+                label.value: {
+                    "cases_read": sum(r.guides_read > 0 for r in scored if r.case.label == label),
+                    "cases_unread": sum(
+                        r.guides_unread > 0 for r in scored if r.case.label == label
+                    ),
+                }
+                for label in (Label.IMPACT, Label.NO_IMPACT)
+            },
             "systems": {},
         }
         for system in self.systems:
@@ -157,6 +169,8 @@ class EvalResult:
                 "split": r.case.split.value,
                 "label_files": sorted(r.case.label_paths),
                 "notes_lines": r.notes_lines,
+                "guides_read": r.guides_read,
+                "guides_unread": r.guides_unread,
                 "error": r.error,
                 "systems": {},
             }
@@ -203,6 +217,8 @@ def run_eval(
             continue
         notes = notes_for(case, cache_dir, registry, github)
         record.notes_lines = len(notes.lines)
+        record.guides_read = sum(s.source == "migration-guide" for s in notes.sections)
+        record.guides_unread = len(notes.unread_guides)
         ctx = CaseContext(case=case, root=root, notes=notes, usages=package_usages(root, case.bump))
         for system in systems:
             try:

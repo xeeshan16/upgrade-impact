@@ -106,6 +106,18 @@ def _verdict_lines(summary: dict[str, Any]) -> list[str]:
     return out
 
 
+def _guide_lines(guides: dict[str, dict[str, int]] | None) -> list[str]:
+    if not guides or not any(v for counts in guides.values() for v in counts.values()):
+        return []
+    out = ["", "Migration guides linked from the notes of major bumps (cases):", ""]
+    for label, counts in guides.items():
+        out.append(
+            f"- {label}: read {counts.get('cases_read', 0)}, "
+            f"linked but not read {counts.get('cases_unread', 0)}"
+        )
+    return out
+
+
 def render_summary(summary: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> str:
     out = [
         "# upgrade-impact eval",
@@ -147,6 +159,7 @@ def render_summary(summary: dict[str, Any], rows: list[dict[str, Any]] | None = 
             f"{entry['errors']} |"
         )
     out += _verdict_lines(summary)
+    out += _guide_lines(summary.get("guides"))
     if rows and len(rows) <= MAX_CASE_ROWS:
         out += _case_table(rows)
     if summary.get("case_errors"):
