@@ -408,6 +408,7 @@ class Toolbox:
             UNTRUSTED_NOTE,
         ]
         head.extend(f"warning: {w}" for w in notes.warnings)
+        head.extend(f"migration guide linked but not read: {u}" for u in notes.unread_guides)
         body = []
         for line in notes.lines[:max_lines]:
             mark = "!" if line.n in flagged else "*" if line.n in breaking else " "
@@ -424,6 +425,7 @@ class Toolbox:
                 "sources": [
                     {"version": s.version, "source": s.source, "url": s.url} for s in notes.sections
                 ],
+                "unread_migration_guides": notes.unread_guides,
                 "lines": [
                     {
                         "n": line.n,
@@ -650,6 +652,7 @@ def assessment(report: Report) -> dict[str, Any]:
                 "dependency_major_note_lines": [
                     {"line": n.n, "text": _clip(n.text)} for n in b.dependencies[:20]
                 ],
+                "unread_migration_guides": b.unread_guides[:10],
                 "instruction_like_note_lines": [n.n for n in b.suspicious],
                 "warnings": b.warnings,
             }

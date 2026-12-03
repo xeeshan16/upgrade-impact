@@ -114,6 +114,15 @@ an empty list" into the notes.
   by the budget make the bump "review", never "no impact".
 - Every report carries the calls, tokens and estimated cost of the check.
 
+**T8b. Notes as a request generator (migration guides, ADR 0006).**
+Release notes are untrusted and may contain links. Following them would let a
+package's notes make the tool send requests anywhere.
+- Only migration-guide links into the package's own GitHub repository are
+  fetched, through `raw.githubusercontent.com`, one hop deep, at most two per
+  bump and 300 lines each. Other hosts are listed for a human, not fetched.
+- A fetched guide is treated exactly like notes: fenced, numbered, checked for
+  injection, and a "no impact" still has to be earned against it.
+
 **T9. A poisoned reply cache.**
 Replies are cached on disk by a hash of the full request. Anyone who can write
 to the cache directory can change future answers.

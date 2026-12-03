@@ -46,7 +46,7 @@ class NotesSection(BaseModel):
     """Release notes for one version, from one source."""
 
     version: str
-    source: str = Field(description="github-release, changelog or pr-body")
+    source: str = Field(description="github-release, changelog, pr-body or migration-guide")
     url: str | None = None
     lines: list[str]
 
@@ -59,6 +59,11 @@ class ReleaseNotes(BaseModel):
     sections: list[NotesSection] = Field(default_factory=list)
     lines: list[NoteLine] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    unread_guides: list[str] = Field(
+        default_factory=list,
+        description="Migration guides the notes link to that were not read (another "
+        "host, a fetch error or a limit). The breaking changes may be listed there.",
+    )
 
     @classmethod
     def from_sections(
@@ -88,7 +93,7 @@ class ReleaseNotes(BaseModel):
 
     @property
     def versions(self) -> list[str]:
-        return [s.version for s in self.sections]
+        return list(dict.fromkeys(s.version for s in self.sections))
 
 
 class ClaimKind(StrEnum):
@@ -341,6 +346,12 @@ class BumpReport(BaseModel):
         description="A major version whose notes list no breaking change and gave no "
         "verified claim: nothing to clear the bump with, so it is 'review', not 'no impact'.",
     )
+    unread_guides: list[str] = Field(
+        default_factory=list,
+        description="Migration guides the notes of a major bump link to that were not "
+        "read (another host, a fetch error or a limit). The list of breaking changes is "
+        "there, so the bump is 'review', not 'no impact'.",
+    )
     index: IndexStats = Field(default_factory=IndexStats)
     model: ModelRun | None = None
     adjudication: ModelRun | None = Field(
@@ -379,8 +390,9 @@ class BumpReport(BaseModel):
         of which ``runtime`` are about the runtime), ``unclaimed`` (breaking-looking note
         lines no claim covers), ``suspicious`` (note lines that read like injection),
         ``dependency`` (note lines raising a dependency to a new major), ``thin_notes`` (a
-        major version whose notes list no breaking change) and ``budget`` (model stages
-        skipped when the time budget ran out)."""
+        major version whose notes list no breaking change), ``guide`` (migration guides
+        the notes link to that were not read) and ``budget`` (model stages skipped when
+        the time budget ran out)."""
         needs = [r for r in self.results if r.status == ClaimStatus.NEEDS_REVIEW]
         causes = {
             "possible": self.count(ClaimStatus.POSSIBLE),
@@ -390,6 +402,7 @@ class BumpReport(BaseModel):
             "suspicious": len(self.suspicious) if self.notes_lines else 0,
             "dependency": len(self.dependencies),
             "thin_notes": int(self.thin_notes and bool(self.notes_lines)),
+            "guide": len(self.unread_guides) if self.notes_lines else 0,
             "budget": len(self.skipped) if self.notes_lines else 0,
         }
         return {k: v for k, v in causes.items() if v}
@@ -414,6 +427,8 @@ class BumpReport(BaseModel):
             reasons.append(f"{n} note line(s) raise a dependency to a new major version")
         if causes.get("thin_notes"):
             reasons.append("major version, but the notes list no breaking change")
+        if n := causes.get("guide"):
+            reasons.append(f"{n} linked migration guide(s) not read")
         if causes.get("budget"):
             reasons.append(f"time budget ran out before: {', '.join(self.skipped)}")
         return reasons

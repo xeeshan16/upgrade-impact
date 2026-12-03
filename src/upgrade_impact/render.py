@@ -226,6 +226,18 @@ def _text_dependencies(report: BumpReport) -> list[str]:
     return out
 
 
+def _text_guides(report: BumpReport) -> list[str]:
+    if not report.unread_guides:
+        return []
+    out = [
+        "",
+        f"[guide] the notes link to {len(report.unread_guides)} migration guide(s) that were "
+        "not read; the breaking changes may be listed there:",
+    ]
+    out.extend(f"  {url}" for url in report.unread_guides[:MAX_MATCHES_SHOWN])
+    return out
+
+
 def _text_dismissed(report: BumpReport) -> list[str]:
     if not report.dismissed:
         return []
@@ -302,6 +314,7 @@ def render_text(report: Report) -> str:
             out.extend(_text_result(result))
         out.extend(_text_uncovered(bump_report))
         out.extend(_text_dependencies(bump_report))
+        out.extend(_text_guides(bump_report))
         out.extend(_text_dismissed(bump_report))
         lines = _run_lines(bump_report)
         if lines:
@@ -416,6 +429,11 @@ def _markdown_bumps(report: Report) -> list[str]:
                 bump_report.dependencies,
             )
         )
+        if bump_report.unread_guides:
+            out.append("Migration guides the notes link to that were not read (check by hand):")
+            out.append("")
+            out.extend(f"- <{url}>" for url in bump_report.unread_guides[:MAX_MATCHES_SHOWN])
+            out.append("")
         if bump_report.dismissed:
             out.append(
                 "<details><summary>Breaking-looking note lines ruled out "

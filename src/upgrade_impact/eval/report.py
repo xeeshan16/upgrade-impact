@@ -28,6 +28,7 @@ _CAUSES = {
     "suspicious": "injection-like note lines",
     "dependency": "dependency majors",
     "thin_notes": "major with no listed break",
+    "guide": "unread migration guides",
     "budget": "time budget",
 }
 

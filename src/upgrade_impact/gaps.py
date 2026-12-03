@@ -27,7 +27,7 @@ from collections.abc import Iterable, Sequence
 
 from upgrade_impact.extract import BREAKING_HINT
 from upgrade_impact.models import Bump, Claim, NoteLine, ReleaseNotes
-from upgrade_impact.versions import Ver, parse
+from upgrade_impact.versions import Ver, crosses_major, is_major_bump
 
 _UPDATE_VERB = re.compile(r"\b(?:update[ds]?|upgrade[ds]?|bump(?:s|ed)?)\b", re.I)
 
@@ -75,22 +75,7 @@ def is_major(bump: Bump) -> bool:
     """Whether the bump crosses what semver calls a breaking boundary: a new major
     version, a new minor on ``0.x``, or a new patch on ``0.0.x``. An unknown start
     version is not a major (there is nothing to compare)."""
-    start, end = parse(bump.from_version), parse(bump.to_version)
-    if start is None or end is None:
-        return False
-    return _crosses_major(start, end)
-
-
-def _crosses_major(start: Ver, end: Ver) -> bool:
-    a = (*start.release, 0, 0, 0)[:3]
-    b = (*end.release, 0, 0, 0)[:3]
-    if b <= a:
-        return False
-    if a[0] != b[0]:
-        return True
-    if a[0] == 0 and a[1] != b[1]:
-        return True
-    return a[0] == 0 and a[1] == 0 and a[2] != b[2]
+    return is_major_bump(bump.from_version, bump.to_version)
 
 
 def _subject(text: str) -> str | None:
@@ -125,7 +110,7 @@ def dependency_major(text: str, package: str = "") -> bool:
     if subject in {"version", "versions", "the", "this", "package", "release", "latest"}:
         return False
     for match in _FROM_TO.finditer(text):
-        if _crosses_major(Ver(match.group(1)), Ver(match.group(2))):
+        if crosses_major(Ver(match.group(1)), Ver(match.group(2))):
             return True
     if _FROM_TO.search(text):
         return False  # an explicit from/to that is not a major

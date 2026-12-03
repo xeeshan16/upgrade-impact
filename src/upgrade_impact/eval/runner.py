@@ -33,9 +33,15 @@ MODES = ("strict", "lenient")
 CI_METRICS = ("file_precision", "file_recall", "hunk_recall", "detection_rate", "false_alarm_rate")
 
 
+# Bumped when what goes into the notes changes ("v2": migration guides are followed),
+# so a cached copy from an older collector is not reused.
+NOTES_CACHE_VERSION = "v2"
+
+
 def notes_cache_path(case: Case, cache_dir: Path) -> Path:
     key = hashlib.sha256(
-        f"{case.ecosystem.value}|{case.package}|{case.from_version}|{case.to_version}".encode()
+        f"{NOTES_CACHE_VERSION}|{case.ecosystem.value}|{case.package}|"
+        f"{case.from_version}|{case.to_version}".encode()
     ).hexdigest()[:20]
     return cache_dir / "notes" / f"{key}.json"
 

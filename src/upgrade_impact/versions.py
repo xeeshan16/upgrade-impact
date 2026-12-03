@@ -83,6 +83,29 @@ def parse(raw: str | None) -> Ver | None:
     return Ver(raw)
 
 
+def crosses_major(start: Ver, end: Ver) -> bool:
+    """Whether going from ``start`` up to ``end`` crosses a semver breaking boundary:
+    a new major, a new minor on ``0.x`` or a new patch on ``0.0.x``."""
+    a = (*start.release, 0, 0, 0)[:3]
+    b = (*end.release, 0, 0, 0)[:3]
+    if b <= a:
+        return False
+    if a[0] != b[0]:
+        return True
+    if a[0] == 0 and a[1] != b[1]:
+        return True
+    return a[0] == 0 and a[1] == 0 and a[2] != b[2]
+
+
+def is_major_bump(start: str | None, end: str) -> bool:
+    """:func:`crosses_major` for version strings; an unknown or unparsable version is
+    not a major (there is nothing to compare)."""
+    a, b = parse(start), parse(end)
+    if a is None or b is None:
+        return False
+    return crosses_major(a, b)
+
+
 def in_range(version: str, start: str | None, end: str) -> bool:
     """``start < version <= end``; with no ``start``, only ``version == end``.
 

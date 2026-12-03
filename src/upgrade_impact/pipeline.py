@@ -20,6 +20,7 @@ from upgrade_impact.config import Settings
 from upgrade_impact.extract import extract_claims, uncovered_lines, verify_claims
 from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
+from upgrade_impact.guides import with_guides
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
 from upgrade_impact.index.python import import_names_for, index_repository
 from upgrade_impact.match import match_claims
@@ -205,7 +206,7 @@ def fetch_notes(
         notes = collect_notes(bump, None, github, pr_body=pr_body)
         notes.warnings.insert(0, f"registry lookup failed: {exc}")
         return notes
-    return collect_notes(bump, info, github, pr_body=pr_body)
+    return with_guides(collect_notes(bump, info, github, pr_body=pr_body), bump, github)
 
 
 def check_bump(
@@ -237,6 +238,7 @@ def check_bump(
     report.notes_versions = notes.versions
     report.notes_sources = sorted({s.source for s in notes.sections})
     report.notes_lines = len(notes.lines)
+    report.unread_guides = list(notes.unread_guides)
 
     names, usages = _index(report, code_root, import_names)
     floor = project_floor(code_root, bump.ecosystem)

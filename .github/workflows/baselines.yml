@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/upgrade-impact
-          key: baselines-${{ inputs.split }}-${{ hashFiles('data/cases.jsonl') }}
+          key: baselines-notes-v2-${{ inputs.split }}-${{ hashFiles('data/cases.jsonl') }}
       - name: deterministic systems on the whole split
         env:
           # Release notes come from the GitHub Releases API (and CHANGELOG files).
