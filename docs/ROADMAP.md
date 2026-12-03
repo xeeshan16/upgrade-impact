@@ -27,15 +27,26 @@ trustworthy comes first.
 - [ ] **Measure the thin-notes checks with a model** on a dev sample, and
   look for a cheaper signal than "major with quiet notes" (for example notes
   that cover fewer of the released versions than the bump spans).
+  *First look on 6 + 6 dev cases with qwen2.5:7b in the README; it found the
+  webpack-dev-server miss that led to following migration guides. A larger
+  sample is still to do.*
 - [ ] **Deprecation history.** When a release note says "the deprecated `app`
   argument has now been removed", read the earlier notes (outside the bump's
   range) that introduced the deprecation and name the API and its
   replacement. This is the cause of the `httpx` `app=` false alarms in the
   README and of several "claims naming no API" cases.
-- [ ] **Follow migration-guide links.** Notes that say "see the migration
+- [x] **Follow migration-guide links.** Notes that say "see the migration
   guide" link to a page that has the actual list. Fetch linked pages in the
-  package's own repository or docs domain, number them like notes, and allow
-  claims to cite them.
+  package's own repository, number them like notes, and allow claims to cite
+  them. *Done after 0.1.0 for guides in the package's GitHub repository
+  (ADR 0006); a guide elsewhere is listed and holds "review".*
+- [ ] **Migration guides on docs sites** (webpack.js.org, docs.pydantic.dev):
+  fetch only the documentation host named in the package's registry metadata,
+  convert the HTML to text, and keep the same limits as ADR 0006.
+- [ ] **Vague claims.** A claim that names no API and no parameter ("5.0.0
+  has breaking changes") is cleared when review finds nothing concrete to
+  check, and its citation then lifts the quiet-major check. Such a claim
+  should not count as the notes describing a break.
 - [ ] **Embeddings for claims that name no symbol.** Candidate ranking for
   behaviour changes ("connections are now closed on exit") is lexical today.
   Rank the package's call sites by embedding similarity to the claim, behind

@@ -17,6 +17,19 @@ All notable changes to this project are documented here. The format follows
   the second reading, and is listed in the text and Markdown reports and in
   the MCP assessment (`dependency_major_note_lines`). Dev dependencies, CI
   actions, type stubs and common tooling are skipped.
+- Major bumps now read the migration guides their notes link to. A link whose
+  text or file name says migration or upgrade guide (`migration-v5.md`,
+  `UPGRADING.md`, "[Migration Guide and Changes](…)") is fetched when it
+  points into the package's own GitHub repository: one hop, at most two
+  guides of 300 lines each, code examples left out, cut to the bump's range
+  when the guide is organised by version. The guide's lines are notes like
+  any other (source `migration-guide`). A guide that is linked but not read
+  (a docs site, another repository, a fetch error) is listed and keeps the
+  bump at "review: linked migration guide(s) not read", even when a claim
+  was verified; the MCP assessment lists it as `unread_migration_guides` and
+  `get_release_notes` reports it. ADR 0006.
+- The eval's release-notes cache is versioned, so notes collected before
+  migration guides were followed are fetched again.
 
 ### Added
 
@@ -25,6 +38,8 @@ All notable changes to this project are documented here. The format follows
   cause's firing rate per label on a whole split.
 - The eval counts the cases each review cause holds at "review" on its own
   (`review_sole_causes`): what that check costs in "no impact" answers.
+- The eval counts, per label, the cases whose notes linked a migration guide
+  that was read, or linked one that was not.
 
 ## [0.1.0] - 2026-11-27
 

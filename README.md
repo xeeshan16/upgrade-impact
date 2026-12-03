@@ -186,7 +186,7 @@ ask: *"Is the axios bump in PR #212 safe to merge? Fix whatever it breaks."*
 flowchart LR
   PR[PR URL / manifest diff / flags] --> B[Resolve bumps<br/>manifest diff > PR body tables > title]
   B --> R[Registry lookup<br/>PyPI / npm -> GitHub repo]
-  R --> N[Release notes in range<br/>GitHub Releases, CHANGELOG, PR body]
+  R --> N[Release notes in range<br/>GitHub Releases, CHANGELOG, PR body,<br/>linked migration guides]
   N --> X[LLM extraction<br/>numbered, fenced notes -> JSON claims]
   X --> V[Verify citations<br/>quote on cited line, symbols in notes]
   PR --> C[Code<br/>local checkout or PR tarball]
@@ -209,7 +209,13 @@ flowchart LR
 2. **Release notes.** The package's repository comes from PyPI `project_urls` or
    npm `repository`. Each version in `(from, to]` takes its GitHub release body,
    or its CHANGELOG section when the release is missing or just says "see
-   CHANGELOG". Pre-releases are skipped unless you are upgrading to one.
+   CHANGELOG". Pre-releases are skipped unless you are upgrading to one. On a
+   major bump, a migration guide the notes link to (webpack-dev-server 5.0.0's
+   entry is only "[Migration Guide and Changes](…/migration-v5.md)") is read
+   when it lives in the package's own GitHub repository, and its lines become
+   notes like any other. A guide hosted elsewhere is not fetched; it is listed
+   and keeps the bump at "review". See
+   [ADR 0006](docs/adr/0006-following-migration-guides.md).
 3. **Claims.** The notes go to the model as numbered lines between fence
    markers derived from their content, with a JSON schema. Each claim must quote the line it comes
    from. Quotes that aren't on the cited line drop the claim; symbols the notes
@@ -349,7 +355,7 @@ about 12.5 minutes per bump on the CPU runner; the naive prompt made 20.
   fix for them has to be measured on new cases (see the
   [roadmap](docs/ROADMAP.md)).
 
-### After 0.1.0: thin release notes (dev split, no model)
+### After 0.1.0: thin release notes and migration guides (dev split)
 
 Two of the five wrong "no impact" answers above were majors whose notes
 describe no break, and one was a dependency raised to a new major. Since
@@ -372,8 +378,48 @@ the 26 right ones, which become "review". The dependency check fires on 3
 impact and 12 clean bumps, but always alongside another cause except once,
 so on this split it is cheap and earns nothing measurable; it is kept for the
 held-out case that motivated it. With a model, "thin notes" fires only when
-extraction also finds no claim, so its cost there should be lower; that has
-not been measured yet.
+extraction also finds no claim; a first measurement follows.
+
+**With a model** (qwen2.5:7b on Ollama, a fixed sample of 6 impact + 6 clean
+dev bumps from 9 repositories, commit `bc9babe`,
+[run 46890484334](https://github.com/xeeshan16/upgrade-impact/actions/runs/46890484334);
+all 47 model replies came from the on-disk reply cache that earlier real
+qwen2.5:7b runs recorded for the identical requests):
+
+| | affected | review | no impact | unknown |
+|---|---|---|---|---|
+| 6 impact bumps | 1 | 3 | 1 | 1 (no notes) |
+| 6 clean bumps | 0 | 4 | 2 | 0 |
+
+Of the 4 clean bumps at "review", "thin notes" alone held 1 (fastify-swagger's
+tsd bump, 4 lines of notes), a dependency major alone held 1, and claims
+naming no API held the other 2. Neither new check turned a wrong answer
+into a right one on this sample. The one wrong "no impact" was mdn/yari's
+webpack-dev-server 4.15.1 -> 5.0.2: the 5.0.0 notes are only a link to the
+migration guide, the model cited that line for a claim naming no API ("5.0.0
+was released with potential breaking changes"), review cleared the one call
+against it, and the verified claim lifted the "thin notes" check. The guide
+lists `https` -> `server` and `cacert` -> `ca`, which is what the project's fix
+changed. Twelve cases are a direction, not a rate.
+
+That case is why migration guides are now followed (ADR 0006). On its notes
+as the CHANGELOG gives them (checked locally, no model), the bump now reads
+48 note lines instead of 6, and 9 of them read like breaking changes
+(`listen` and `close` removed, `https`/`http2` -> `server`, `cacert` -> `ca`,
+`magicHtml` removed), so it can no longer be cleared by a claim that names
+nothing. A regression test replays the exact failure shape.
+
+What following guides costs, on the whole dev split without a model
+([run 47111229766](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111229766),
+commit `9b51549`, against
+[run 46888184841](https://github.com/xeeshan16/upgrade-impact/actions/runs/46888184841)
+the day before): guides were read for 2 of 23 impact bumps and 0 of 97 clean
+ones; a guide was linked but not read (a docs site) for 2 impact and 2 clean
+bumps, each time alongside another cause. Every verdict stayed the same. One
+impact bump that only the "thin notes" check held is now held by the guide's
+unclaimed breaking lines instead, so a reviewer gets the lines to check
+rather than "the notes say nothing". Whether the model, with the guide in
+front of it, now finds the affected lines is not measured yet.
 
 ### Development history (dev split)
 
@@ -454,7 +500,9 @@ on a span.
 - "No impact" can be wrong: on the held-out sample it was the answer for 5
   impact cases (see [Evaluation](#held-out-results-v010)). Majors with quiet
   notes and dependencies raised to a new major now stay at "review"
-  ([dev-split numbers](#after-010-thin-release-notes-dev-split-no-model)),
+  ([dev-split numbers](#after-010-thin-release-notes-and-migration-guides-dev-split)),
+  and migration guides in the package's repository are now read (guides on
+  docs sites are listed, not read, and hold "review"),
   but import-path changes (`pkg/lib/x` deep imports), string-addressed APIs
   (REST routes, event names), dependency changes the notes do not mention,
   and breaks in minor releases whose notes do not mention them are still not
@@ -497,8 +545,9 @@ on a span.
 ## What I'd do next
 
 The [roadmap](docs/ROADMAP.md) has the list. The first three follow from the
-held-out misses: read deprecation history and the migration guides the notes
-link to, so claims name the API that changed; index import paths and string
+held-out misses: read deprecation history (and migration guides on docs
+sites; guides in the package's repository are read since 0.1.0), so claims
+name the API that changed; index import paths and string
 routes as usages; and measure a hosted model on the same sample, to separate
 what the pipeline contributes from what a 7B model can read.
 

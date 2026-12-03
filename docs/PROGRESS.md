@@ -523,3 +523,41 @@ causes were found by reading it. Not yet measured with a model.
 
 Verified locally: ruff, ruff format, mypy strict, 412 tests (35 new). In CI:
 green on `5627dc4` and `d594c87`.
+
+## Maintenance — 2026-12-03: migration guides the notes link to
+
+Why: the first model run since the thin-notes checks
+([run 46890484334](https://github.com/xeeshan16/upgrade-impact/actions/runs/46890484334),
+qwen2.5:7b, 6 + 6 dev cases, all replies from the reply cache of earlier real
+runs) still answered "no impact" on mdn/yari's webpack-dev-server 4 -> 5 bump.
+The notes were only a link to `migration-v5.md`; a claim naming nothing cited
+that line, review cleared the one call, and the verified claim lifted the
+quiet-major check. The guide lists the options the project's fix changed.
+
+Built:
+
+- `guides.py` (`5a8c30b`): on major bumps, follow migration-guide links into
+  the package's own GitHub repository (one hop, two guides, 300 lines, code
+  fences dropped, version-sliced). Guides become `migration-guide` notes
+  sections. A guide linked but not read is listed (text, Markdown, MCP
+  `unread_migration_guides`, `get_release_notes`) and is a review cause
+  (`guide`) that a verified claim does not lift. `versions.crosses_major` is
+  shared so `notes`-level code needs no import of `gaps`. The eval notes
+  cache is versioned and the CI/baselines cache keys follow it. ADR 0006,
+  threat model T8b. A real fixture (the first 120 lines of the guide, MIT)
+  and a regression test that replays the failure.
+- Eval guide counts per label (`9b51549`).
+
+Measured: the model run above (README, "After 0.1.0"); the whole dev split
+without a model
+([run 47111229766](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111229766)):
+guides read for 2 of 23 impact and 0 of 97 clean bumps, linked but unread for
+2 and 2, no verdict changed. A qwen2.5:7b run on the same 6 + 6 dev cases with
+guides is in progress
+([run 47111234868](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111234868));
+the webpack-dev-server case has new prompts, so it runs on CPU for real.
+
+Verified locally: ruff, ruff format, mypy strict, 429 tests (17 new). Each of
+the two commits passes on its own. In CI: green on `9b51549`
+([run 47111152865](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111152865)),
+including the dev eval gate with re-fetched notes.
