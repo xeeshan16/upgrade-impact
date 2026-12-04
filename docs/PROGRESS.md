@@ -600,5 +600,17 @@ one option usage each; indexing time 30.8 s -> 30.4 s for all 59. On yari's
 snapshot the call at `start.js:112` now carries 27 keywords instead of none
 and `https` is recorded at `webpackDevServer.config.js:97`.
 
+With the model (qwen2.5:7b, same 6 + 6 sample, commit `bc1eab6`,
+[run 47339560640](https://github.com/xeeshan16/upgrade-impact/actions/runs/47339560640),
+49 of 51 replies cached): the `https` claim went from "not found" to
+"possible" at `start.js:112` and `webpackDevServer.config.js:97`; review did
+not confirm them, so strict detection is unchanged (2 of 6). Lenient hunk
+recall 20.0% -> 22.9%, lenient file recall 52.9% -> 58.8%; the `proxy` claim
+also reached a config line the fix did not touch. Verdicts and false alarms
+(0 of 6) unchanged.
+
 Verified locally: ruff, ruff format, mypy strict (src and tests), 436 tests
-(7 new).
+(7 new). In CI: green on `bc1eab6`
+([run 47339553675](https://github.com/xeeshan16/upgrade-impact/actions/runs/47339553675))
+and `edaedac`
+([run 47340331872](https://github.com/xeeshan16/upgrade-impact/actions/runs/47340331872)).

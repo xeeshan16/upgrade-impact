@@ -454,8 +454,15 @@ usage went from 13 to 14 of 37 on the 11 impact bumps, and that case is the
 only one that changed. Two of the 48 clean bumps gained one option line each
 (`sinon.mock(original)`, where `original` is the object being mocked).
 Indexing time for the 59 snapshots did not change measurably (30.8 s before,
-30.4 s after). One case is not a rate; the model's answer on it with the new
-candidate line is the next thing to measure.
+30.4 s after). With the model on the same 6 + 6 sample (commit `bc1eab6`,
+[run 47339560640](https://github.com/xeeshan16/upgrade-impact/actions/runs/47339560640);
+49 of 51 replies cached, 2 fresh review calls), the `https` claim is now
+"possible" at the call and at the config line instead of "not found", but
+the model did not confirm either line, so strict detection stays at 2 of 6.
+Lenient hunk recall went from 20.0% to 22.9% and lenient file recall from
+52.9% to 58.8%; the `proxy` claim also reached `proxy` in the same config
+module, a line the fix did not change. Every verdict, and the 0 false alarms,
+stayed the same. One case is a direction, not a rate.
 
 ### Development history (dev split)
 
