@@ -27,9 +27,10 @@ trustworthy comes first.
 - [ ] **Measure the thin-notes checks with a model** on a dev sample, and
   look for a cheaper signal than "major with quiet notes" (for example notes
   that cover fewer of the released versions than the bump spans).
-  *First look on 6 + 6 dev cases with qwen2.5:7b in the README; it found the
-  webpack-dev-server miss that led to following migration guides. A larger
-  sample is still to do.*
+  *Two runs on 6 + 6 dev cases with qwen2.5:7b in the README: the first found
+  the webpack-dev-server miss that led to following migration guides, the
+  second confirmed the guide fixed it and showed the options-object gap
+  (ADR 0007). A larger sample is still to do.*
 - [ ] **Deprecation history.** When a release note says "the deprecated `app`
   argument has now been removed", read the earlier notes (outside the bump's
   range) that introduced the deprecation and name the API and its
@@ -51,6 +52,11 @@ trustworthy comes first.
   behaviour changes ("connections are now closed on exit") is lexical today.
   Rank the package's call sites by embedding similarity to the claim, behind
   the existing provider interface (Ollama's embedding endpoint works locally).
+- [x] **Options objects passed by name.** Follow `new Server(config)` to the
+  object `config` is built from, across bindings, local functions and
+  relative imports, and record each key at the line that writes it.
+  *Done after 0.1.0 for JavaScript and TypeScript (ADR 0007); Python's
+  `Client(**settings)` with `settings` built elsewhere is not followed yet.*
 - [ ] **Config files.** Index `pytest.ini`, `setup.cfg`, `pyproject.toml`
   tool sections, `.babelrc`, `webpack.config.*`, `jest.config.*` and
   `tsconfig.json`, so option renames in tools like pytest-asyncio and

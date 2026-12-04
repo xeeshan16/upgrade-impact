@@ -226,6 +226,11 @@ flowchart LR
    `httpx.Client.get`. JavaScript and TypeScript are parsed with tree-sitter:
    `axios.get(url, { timeout: 5 })` passes `timeout`, `<QueryClientProvider
    client={qc}>` passes `client`, `require` and barrel re-exports are followed.
+   Options built elsewhere and passed by name (`new WebpackDevServer(config)`,
+   with `config` returned by a function in another module) are followed to
+   the line that writes each key, so "the `https` option was removed" points
+   at `https: getHttpsConfig(),` in a config file that never imports the
+   package. See [ADR 0007](docs/adr/0007-following-options-objects.md).
    Virtualenvs, `node_modules`, `site-packages` and build output are skipped.
 5. **Matching.** A claim about a parameter only matches calls that pass it (or
    forward `**kwargs`); removed and renamed symbols match any use; behaviour
@@ -418,8 +423,39 @@ ones; a guide was linked but not read (a docs site) for 2 impact and 2 clean
 bumps, each time alongside another cause. Every verdict stayed the same. One
 impact bump that only the "thin notes" check held is now held by the guide's
 unclaimed breaking lines instead, so a reviewer gets the lines to check
-rather than "the notes say nothing". Whether the model, with the guide in
-front of it, now finds the affected lines is not measured yet.
+rather than "the notes say nothing".
+
+**With the guide, and a model** (qwen2.5:7b, the same 6 + 6 dev bumps, commit
+`9b51549`, [run 47111234868](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111234868);
+44 of 49 replies from the reply cache, the webpack-dev-server case ran fresh
+and took 31.6 minutes on the CPU runner):
+
+| | affected | review | no impact | unknown |
+|---|---|---|---|---|
+| 6 impact bumps | 2 | 3 | 0 | 1 (no notes) |
+| 6 clean bumps | 0 | 4 | 2 | 0 |
+
+The wrong "no impact" is gone and strict detection went from 1 to 2 of the 6
+impact bumps, still with no false alarm. The new hit is webpack-dev-server:
+a claim from the guide ("`close` was removed in favor of `stop` or
+`stopCallback`", which the model attributed to webpack-dev-middleware)
+matched `devServer.close()` in `client/scripts/start.js`, one of the lines
+the project's fix changed. The guide's `https` -> `server` and `cacert` ->
+`ca` claims came back "not found" although yari sets `https`: it does so in
+`client/config/webpackDevServer.config.js`, a module that returns the
+options and never imports the package, and the call passes them by name.
+
+Since then the JavaScript index follows options objects passed by name
+(through bindings, spreads, local functions and relative imports; ADR 0007),
+so that claim reaches `https: getHttpsConfig(),`, the line the fix changed.
+Measured with the index alone on all 59 npm bumps of the dev split (no model;
+snapshots exported with `git archive`): fixed hunks within two lines of a
+usage went from 13 to 14 of 37 on the 11 impact bumps, and that case is the
+only one that changed. Two of the 48 clean bumps gained one option line each
+(`sinon.mock(original)`, where `original` is the object being mocked).
+Indexing time for the 59 snapshots did not change measurably (30.8 s before,
+30.4 s after). One case is not a rate; the model's answer on it with the new
+candidate line is the next thing to measure.
 
 ### Development history (dev split)
 
@@ -529,6 +565,10 @@ on a span.
   instance created in one module and used in another is not resolved, and a
   name rebound to something else keeps the first class.
 - Config files (`pytest.ini`, `setup.cfg`, bundler configs) are not indexed.
+  JavaScript options objects are followed only when they reach a call into
+  the package through bindings, local functions and relative imports; an
+  object built by mutation (`opts.https = true`), a name declared more than
+  once in a file, and Python's `Client(**settings)` built elsewhere are not.
 - Candidate ranking for claims that name no symbol is lexical; embeddings are
   an extension point, not built yet.
 - The second reading's guard is lexical: a ruled-out line that describes a

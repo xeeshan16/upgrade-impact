@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- JavaScript and TypeScript options objects are followed from a call into the
+  package to where they are written: through `const` bindings, spreads,
+  local functions that return an object, and relative ESM or CommonJS
+  imports. The call gets their keys as keywords (a spread that resolves
+  completely no longer counts as "may pass anything"), and each key is also
+  recorded as an `option` usage at its own line, which parameter claims can
+  match, even in a file that never imports the package. Names declared more
+  than once in a file are not followed. ADR 0007.
+
 ### Changed
 
 - "No impact" now needs release notes that say something. A major version

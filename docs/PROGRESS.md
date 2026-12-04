@@ -561,3 +561,44 @@ Verified locally: ruff, ruff format, mypy strict, 429 tests (17 new). Each of
 the two commits passes on its own. In CI: green on `9b51549`
 ([run 47111152865](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111152865)),
 including the dev eval gate with re-fetched notes.
+
+## Maintenance — 2026-12-04: options objects passed by name
+
+Why: the qwen2.5:7b run on the 6 + 6 dev cases with migration guides
+([run 47111234868](https://github.com/xeeshan16/upgrade-impact/actions/runs/47111234868),
+commit `9b51549`) fixed the wrong "no impact" on mdn/yari's
+webpack-dev-server bump (impact bumps: 2 affected, 3 review, 0 no impact,
+1 unknown; clean bumps unchanged at 2 no impact, 4 review; strict detection
+1 -> 2 of 6, no false alarm). The hit came from the `close` claim. The guide's
+`https` -> `server` claim was "not found": yari writes `https` in a config
+module that returns the options and never imports the package, and
+`start.js` passes the result by name. The index recorded that call with no
+keywords at all.
+
+Built (`bc1eab6`):
+
+- `index/js_options.py`: resolves a call argument (or a spread inside a
+  literal argument) through object literals and spreads, same-file
+  bindings, local functions that return an object, and relative ESM and
+  CommonJS modules; stops at parameters, names declared more than once,
+  other packages, cycles and after 8 hops.
+- The call's keywords include the followed keys; each key is also an
+  `option` usage at its own line, matched by parameter claims only (not by
+  changed defaults or symbol claims, and not a review candidate for claims
+  that name no API). ADR 0007. Shared tree-sitter helpers moved to
+  `index/_ts.py`.
+- A fixture repository (`tests/fixtures/repos/jsoptions`) and 7 tests: a
+  config module reached through a spread and a default export, CommonJS
+  with an unresolved spread, a shadowed name, TypeScript named exports and
+  nested keys, and the matching rules.
+
+Measured (index only, no model, all 59 npm bumps of the dev split, snapshots
+exported with `git archive`, the 0.1.0+ code at `2a928fe` against `bc1eab6`):
+fixed hunks within two lines of a usage 13 -> 14 of 37 on the 11 impact
+bumps (only the webpack-dev-server case changed); 2 of 48 clean bumps gained
+one option usage each; indexing time 30.8 s -> 30.4 s for all 59. On yari's
+snapshot the call at `start.js:112` now carries 27 keywords instead of none
+and `https` is recorded at `webpackDevServer.config.js:97`.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), 436 tests
+(7 new).
