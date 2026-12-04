@@ -350,8 +350,8 @@ def rank_usages(claim: Claim, notes: ReleaseNotes, usages: Sequence[Usage]) -> l
 
     Used for claims that name no symbol ("connections are now closed on
     error"): every call into the package is a candidate, and the ones that
-    share words with the change come first. Imports are skipped; one usage per
-    line is kept.
+    share words with the change come first. Imports and option keys (the call
+    they are passed to is the candidate) are skipped; one usage per line is kept.
     """
     text = " ".join(
         [claim.summary, *(line.text for ev in claim.evidence if (line := notes.line(ev.line)))]
@@ -360,7 +360,7 @@ def rank_usages(claim: Claim, notes: ReleaseNotes, usages: Sequence[Usage]) -> l
     scored: list[tuple[int, int, Usage]] = []
     seen: set[tuple[str, int]] = set()
     for order, usage in enumerate(usages):
-        if usage.kind == UsageKind.IMPORT or (usage.path, usage.line) in seen:
+        if usage.kind in (UsageKind.IMPORT, UsageKind.OPTION) or (usage.path, usage.line) in seen:
             continue
         seen.add((usage.path, usage.line))
         names = {p.lower() for p in re.split(r"[./]", usage.symbol)} | {

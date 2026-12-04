@@ -15,6 +15,11 @@ A claim about a parameter is *not* matched by calls that visibly don't pass it:
 ``httpx.AsyncClient(timeout=10)`` is not affected by "the proxies argument was
 removed". That is what lets the tool say "no impact" with a reason.
 
+Options objects built away from the call (JavaScript) are also recorded as
+``option`` usages at the line that writes each key. They match parameter claims
+only, by the key they write; the call itself carries all the keys, so it is the
+one a changed default or a symbol claim is matched against.
+
 A changed *default* is the mirror image: the calls that rely on it are the ones
 that do not pass the parameter. dotenv 17 flipped ``quiet`` to false, so
 ``dotenv.config({ path })`` starts logging and ``config({ quiet: true })`` is
@@ -52,7 +57,7 @@ def _match_default(
     claim: Claim, usage: Usage, params: set[str], symbol_hit: str | None
 ) -> Match | None:
     """Calls that do not pass the parameter get the new default."""
-    if usage.kind == UsageKind.IMPORT:
+    if usage.kind in (UsageKind.IMPORT, UsageKind.OPTION):
         return None
     names = ", ".join(sorted(params))
     if usage.kind != UsageKind.CALL:
@@ -122,6 +127,25 @@ def symbol_matches(claim_symbol: str, usage_symbol: str, import_names: Iterable[
     return False
 
 
+def _match_option(
+    claim: Claim, usage: Usage, params: set[str], symbol_hit: str | None
+) -> Match | None:
+    """An option key written for a call: it matters only when it is the parameter."""
+    if not params or _is_default_change(claim):
+        return None
+    written = params.intersection(usage.keywords)
+    if not written:
+        return None
+    names = ", ".join(sorted(written))
+    if symbol_hit is None:
+        return Match(
+            usage=usage,
+            strength=MatchStrength.SYMBOL,
+            reason=f"sets {names} for {usage.symbol}; the notes do not say which API lost it",
+        )
+    return Match(usage=usage, strength=MatchStrength.DIRECT, reason=f"sets {names}")
+
+
 def _match_usage(claim: Claim, usage: Usage, import_names: list[str]) -> Match | None:
     params = set(claim.parameters)
     symbol_hit = next(
@@ -129,6 +153,8 @@ def _match_usage(claim: Claim, usage: Usage, import_names: list[str]) -> Match |
     )
     if claim.symbols and symbol_hit is None:
         return None
+    if usage.kind == UsageKind.OPTION:
+        return _match_option(claim, usage, params, symbol_hit)
     if params and _is_default_change(claim):
         return _match_default(claim, usage, params, symbol_hit)
     if params:

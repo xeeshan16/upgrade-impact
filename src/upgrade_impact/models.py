@@ -141,6 +141,9 @@ class UsageKind(StrEnum):
     CALL = "call"
     ATTRIBUTE = "attribute"
     NAME = "name"
+    OPTION = "option"
+    """A key of an options object built away from the call it is passed to; ``symbol``
+    is the called API, ``keywords`` the one key, and ``via`` says how it gets there."""
 
 
 class Usage(BaseModel):

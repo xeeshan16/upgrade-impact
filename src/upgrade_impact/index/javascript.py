@@ -14,6 +14,11 @@ Recorded, each resolved to a qualified symbol such as ``axios.get`` or
 - member references and bare references, including TypeScript type references;
 - method calls on instances made with ``new`` in the same file
   (``const qc = new QueryClient(); qc.clear()`` -> ``QueryClient.clear``);
+- options objects built elsewhere and passed by name, followed through
+  bindings, local functions and local modules (``index/js_options.py``): the
+  call gets their keys as keywords, and each key is also recorded as an
+  ``option`` usage at the line that writes it, even in a file that never
+  imports the package;
 - local barrel files that re-export package names, followed one hop.
 
 Files under ``node_modules``, build output and minified bundles are skipped.
@@ -32,6 +37,10 @@ import tree_sitter_javascript
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
+from upgrade_impact.index._ts import string_value as _string_value
+from upgrade_impact.index._ts import text as _text
+from upgrade_impact.index._ts import walk as _walk
+from upgrade_impact.index.js_options import MAX_OPTION_DEPTH, OptionKey, OptionResolver
 from upgrade_impact.models import IndexStats, Usage, UsageKind
 
 log = logging.getLogger(__name__)
@@ -90,23 +99,6 @@ def iter_js_files(root: Path) -> Iterator[Path]:
         yield path
 
 
-def _text(node: Node | None) -> str:
-    if node is None or node.text is None:
-        return ""
-    return node.text.decode("utf-8", errors="replace")
-
-
-def _string_value(node: Node | None) -> str | None:
-    """The value of a string literal node (``"axios"`` -> ``axios``)."""
-    if node is None or node.type not in ("string", "template_string"):
-        return None
-    if node.type == "template_string" and any(
-        c.type == "template_substitution" for c in node.children
-    ):
-        return None
-    return _text(node)[1:-1]
-
-
 def _package_of(specifier: str, packages: Iterable[str]) -> str | None:
     """The package a module specifier belongs to, or ``None``.
 
@@ -120,9 +112,6 @@ def _package_of(specifier: str, packages: Iterable[str]) -> str | None:
 
 def _join(base: str, *parts: str) -> str:
     return ".".join([base, *parts])
-
-
-MAX_OPTION_DEPTH = 3
 
 
 def _object_keys(node: Node, depth: int = 1) -> list[str]:
@@ -202,6 +191,7 @@ class _FileIndexer:
     instances: dict[str, tuple[str, str]] = field(default_factory=dict)
     exports: dict[str, str] = field(default_factory=dict)
     usages: list[Usage] = field(default_factory=list)
+    options: OptionResolver | None = None
 
     def add(
         self, node: Node, symbol: str, kind: UsageKind, keywords: list[str], via: str | None = None
@@ -445,8 +435,9 @@ class _FileIndexer:
                 )
                 symbol, via = self.resolve(func)
                 if symbol:
-                    keywords = _call_keywords(node.child_by_field_name("arguments"))
+                    keywords, followed = self._arguments(node.child_by_field_name("arguments"))
                     self.add(node, symbol, UsageKind.CALL, keywords, via=via)
+                    self._add_options(node, symbol, followed)
             elif kind in ("jsx_opening_element", "jsx_self_closing_element"):
                 symbol, via = self.resolve(node.child_by_field_name("name"))
                 if symbol:
@@ -464,6 +455,67 @@ class _FileIndexer:
                 symbol, via = self.resolve(node, through_instance=False)
                 if symbol:
                     self.add(node, symbol, UsageKind.NAME, [], via=via)
+
+    def _arguments(
+        self, arguments: Node | None
+    ) -> tuple[list[str], list[tuple[OptionKey, tuple[str, ...]]]]:
+        """Keywords a call passes, and the option keys found by following names.
+
+        Literal keys are read in place, as before. A spread or a bare argument
+        that resolves to an options object adds that object's keys; ``**``
+        stays only when something could not be resolved. An argument that
+        resolves to nothing (a URL string, a parameter) adds nothing.
+        """
+        keywords = _call_keywords(arguments)
+        if arguments is None or self.options is None:
+            return keywords, []
+        followed: list[tuple[OptionKey, tuple[str, ...]]] = []
+        extra: list[str] = []
+        unresolved_spreads = 0
+        for arg in arguments.named_children:
+            if arg.type == "object":
+                for child in arg.named_children:
+                    if child.type != "spread_element":
+                        continue
+                    inner = child.named_children[0] if child.named_children else None
+                    found = self.options.resolve(self.path, inner)
+                    followed.extend((k, found.hops) for k in found.keys)
+                    extra.extend(k.key for k in found.keys)
+                    if not found.complete or not found.keys:
+                        unresolved_spreads += 1
+            elif arg.type in ("identifier", "call_expression", "parenthesized_expression"):
+                found = self.options.resolve(self.path, arg)
+                if found.keys:
+                    followed.extend((k, found.hops) for k in found.keys)
+                    extra.extend(k.key for k in found.keys)
+                    if not found.complete:
+                        extra.append("**")
+        if "**" in keywords and not unresolved_spreads:
+            keywords = [k for k in keywords if k != "**"]
+        return list(dict.fromkeys([*keywords, *extra])), followed
+
+    def _add_options(
+        self, call: Node, symbol: str, followed: list[tuple[OptionKey, tuple[str, ...]]]
+    ) -> None:
+        line = call.start_point[0] + 1
+        seen: set[tuple[str, int, int]] = set()
+        for key, hops in followed:
+            if (key.path, key.line, key.column) in seen:
+                continue
+            seen.add((key.path, key.line, key.column))
+            through = f" through {' -> '.join(hops)}" if hops else ""
+            self.usages.append(
+                Usage(
+                    path=key.path,
+                    line=key.line,
+                    column=key.column,
+                    symbol=symbol,
+                    kind=UsageKind.OPTION,
+                    keywords=[key.key],
+                    snippet=key.snippet,
+                    via=f"option passed to {symbol} at {self.path}:{line}{through}",
+                )
+            )
 
     def _is_handled_by_parent(self, node: Node) -> bool:
         parent = node.parent
@@ -500,24 +552,6 @@ class _FileIndexer:
         return parent.type in ("import_statement", "export_statement")
 
 
-def _walk(root: Node) -> Iterator[Node]:
-    cursor = root.walk()
-    visited_children = False
-    while True:
-        if not visited_children:
-            node = cursor.node
-            if node is not None:
-                yield node
-            if cursor.goto_first_child():
-                continue
-        if cursor.goto_next_sibling():
-            visited_children = False
-        elif cursor.goto_parent():
-            visited_children = True
-        else:
-            return
-
-
 @dataclass(slots=True)
 class JsIndex:
     usages: list[Usage]
@@ -541,6 +575,8 @@ def index_js_repository(root: Path, packages: Iterable[str]) -> JsIndex:
             stats.parse_errors += 1
         sources[path.relative_to(root).as_posix()] = (data, tree.root_node)
 
+    options = OptionResolver(sources, _RESOLVE_SUFFIXES)
+
     def run(relative: str, reexports: Mapping[str, Mapping[str, tuple[str, str]]]) -> _FileIndexer:
         data, node = sources[relative]
         indexer = _FileIndexer(
@@ -548,6 +584,7 @@ def index_js_repository(root: Path, packages: Iterable[str]) -> JsIndex:
             lines=data.decode("utf-8", errors="replace").splitlines(),
             packages=names,
             reexports=reexports,
+            options=options,
         )
         indexer.collect_imports(node)
         if indexer.aliases:
@@ -573,7 +610,8 @@ def index_js_repository(root: Path, packages: Iterable[str]) -> JsIndex:
         indexer = run(relative, reexports)
         if indexer.usages:
             stats.files_importing += 1
-            indexer.usages.sort(key=lambda u: (u.line, u.column))
+            # The file's own usages first, then option keys written in other files.
+            indexer.usages.sort(key=lambda u: (u.path != relative, u.path, u.line, u.column))
             usages.extend(indexer.usages)
     stats.usages = len(usages)
     return JsIndex(usages=usages, stats=stats)
