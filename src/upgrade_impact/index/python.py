@@ -203,7 +203,9 @@ class _FileIndexer:
         symbol: str,
         kind: UsageKind,
         keywords: list[str],
+        *,
         via: str | None = None,
+        module: str | None = None,
     ) -> None:
         line = getattr(node, "lineno", 0)
         self.usages.append(
@@ -216,6 +218,8 @@ class _FileIndexer:
                 keywords=keywords,
                 snippet=self.snippet(line),
                 via=via,
+                module=module,
+                import_style="import" if module is not None else None,
             )
         )
 
@@ -244,18 +248,18 @@ class _FileIndexer:
                 root = alias.name.split(".", 1)[0]
                 self.aliases.setdefault(root, root)
             if _within(alias.name, self.prefixes):
-                self.add(node, alias.name, UsageKind.IMPORT, [])
+                self.add(node, alias.name, UsageKind.IMPORT, [], module=alias.name)
 
     def _import_from(self, node: ast.ImportFrom, module: str) -> None:
         for alias in node.names:
             if alias.name == "*":
                 if _within(module, self.prefixes):
-                    self.add(node, f"{module}.*", UsageKind.IMPORT, [])
+                    self.add(node, f"{module}.*", UsageKind.IMPORT, [], module=module)
                 continue
             qualified = f"{module}.{alias.name}"
             self.aliases[alias.asname or alias.name] = qualified
             if _within(qualified, self.prefixes):
-                self.add(node, qualified, UsageKind.IMPORT, [])
+                self.add(node, qualified, UsageKind.IMPORT, [], module=module)
 
     def _import_reexport(
         self, node: ast.ImportFrom, module: str, exports: Mapping[str, tuple[str, str]]

@@ -161,6 +161,17 @@ class Usage(BaseModel):
         description="How the symbol was resolved when it is not imported directly: "
         "an instance (c = httpx.Client() at line 4) or a local re-export.",
     )
+    module: str | None = Field(
+        default=None,
+        description="Import usages only: the module path imported from, as written "
+        "(react-ace/lib/ace, lodash/fp, httpx._client).",
+    )
+    import_style: str | None = Field(
+        default=None,
+        description="Import usages only: import, type (TypeScript type-only), export "
+        "(re-export), require, dynamic (import()), or mock (a test runner or resolver "
+        "naming the module: jest.mock, vi.mock, require.resolve).",
+    )
 
 
 class MatchStrength(StrEnum):

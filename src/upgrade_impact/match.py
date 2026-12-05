@@ -20,6 +20,10 @@ Options objects built away from the call (JavaScript) are also recorded as
 only, by the key they write; the call itself carries all the keys, so it is the
 one a changed default or a symbol claim is matched against.
 
+A claim that names a module path ("``react-ace/lib/ace`` was removed",
+"``pkg.contrib`` moved") matches the import lines that load that module or one
+below it, including named imports from it and test mocks of it.
+
 A changed *default* is the mirror image: the calls that rely on it are the ones
 that do not pass the parameter. dotenv 17 flipped ``quiet`` to false, so
 ``dotenv.config({ path })`` starts logging and ``config({ quiet: true })`` is
@@ -127,6 +131,31 @@ def symbol_matches(claim_symbol: str, usage_symbol: str, import_names: Iterable[
     return False
 
 
+def module_matches(claim_symbol: str, module: str, import_names: Iterable[str]) -> bool:
+    """Whether an import of ``module`` loads the module path a claim names, or one
+    below it: claim ``react-ace/lib/ace`` (or ``lib/ace``), import from
+    ``react-ace/lib/ace``; claim ``pkg.contrib``, ``from pkg.contrib.x import y``.
+    The package root itself is never a module-path match (every import loads it)."""
+    names = list(import_names)
+    wanted = _components(claim_symbol, names)
+    have = _components(module, names)
+    if not wanted or not have or len(wanted) > len(have):
+        return False
+    return have[: len(wanted)] == wanted
+
+
+def _match_module(claim: Claim, usage: Usage, import_names: list[str]) -> Match | None:
+    """An import line whose module path is the one the claim names."""
+    if usage.kind != UsageKind.IMPORT or not usage.module or claim.parameters:
+        return None
+    hit = next((s for s in claim.symbols if module_matches(s, usage.module, import_names)), None)
+    if hit is None:
+        return None
+    strength = MatchStrength.DIRECT if claim.kind in _DIRECT_KINDS else MatchStrength.SYMBOL
+    loads = "names" if usage.import_style == "mock" else "imports from"
+    return Match(usage=usage, strength=strength, reason=f"{loads} {usage.module} ({hit})")
+
+
 def _match_option(
     claim: Claim, usage: Usage, params: set[str], symbol_hit: str | None
 ) -> Match | None:
@@ -224,7 +253,14 @@ def match_claims(
             results.append(ClaimResult(claim=claim, status=status, matches=matches))
             continue
         matches = [
-            m for u in usages if (m := _with_via(_match_usage(claim, u, import_names))) is not None
+            m
+            for u in usages
+            if (
+                m := _with_via(
+                    _match_module(claim, u, import_names) or _match_usage(claim, u, import_names)
+                )
+            )
+            is not None
         ]
         if any(m.strength == MatchStrength.DIRECT for m in matches):
             status = ClaimStatus.AFFECTED

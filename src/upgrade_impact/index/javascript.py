@@ -5,7 +5,11 @@ Recorded, each resolved to a qualified symbol such as ``axios.get`` or
 
 - imports: ESM default, named, namespace and type imports, ``require``
   (including destructuring), dynamic ``import()``, and re-exports
-  (``export { x } from "pkg"``, ``export * from "pkg"``);
+  (``export { x } from "pkg"``, ``export * from "pkg"``), each with the module
+  path as written (``react-ace/lib/ace``) and how it is loaded, plus module
+  paths named by test runners and resolvers (``jest.mock("pkg/sub")``,
+  ``vi.importActual``, ``require.resolve``), which break with the import when
+  a path stops resolving;
 - calls and ``new`` expressions, with the keys of object-literal arguments as
   keywords, so ``axios.get(url, { timeout: 5 })`` passes ``timeout`` and a
   spread (``{ ...opts }``) is recorded as ``**`` like Python's ``**kwargs``;
@@ -180,6 +184,29 @@ _DECLARATION_PARENTS = frozenset(
 )
 
 
+# Calls that name a module path without importing it. They break with the import
+# when the path stops resolving (a deep import the new ``exports`` map hides).
+_MODULE_REFERENCE_CALLS = frozenset(
+    {
+        "jest.mock",
+        "jest.doMock",
+        "jest.unmock",
+        "jest.dontMock",
+        "jest.requireActual",
+        "jest.requireMock",
+        "jest.createMockFromModule",
+        "vi.mock",
+        "vi.doMock",
+        "vi.unmock",
+        "vi.doUnmock",
+        "vi.importActual",
+        "vi.importMock",
+        "require.resolve",
+        "import.meta.resolve",
+    }
+)
+
+
 @dataclass(slots=True)
 class _FileIndexer:
     path: str
@@ -194,7 +221,15 @@ class _FileIndexer:
     options: OptionResolver | None = None
 
     def add(
-        self, node: Node, symbol: str, kind: UsageKind, keywords: list[str], via: str | None = None
+        self,
+        node: Node,
+        symbol: str,
+        kind: UsageKind,
+        keywords: list[str],
+        via: str | None = None,
+        *,
+        module: str | None = None,
+        style: str | None = None,
     ) -> None:
         row, column = node.start_point
         line = row + 1
@@ -209,8 +244,15 @@ class _FileIndexer:
                 keywords=keywords,
                 snippet=snippet,
                 via=via,
+                module=module,
+                import_style=style if module is not None else None,
             )
         )
+
+    def add_import(
+        self, node: Node, symbol: str, module: str, style: str, via: str | None = None
+    ) -> None:
+        self.add(node, symbol, UsageKind.IMPORT, [], via, module=module, style=style)
 
     # -- imports -----------------------------------------------------------------
 
@@ -237,26 +279,32 @@ class _FileIndexer:
         if package is None and local is None:
             return
         clause = next((c for c in node.named_children if c.type == "import_clause"), None)
+        # ``import type { X } from "pkg"`` is erased at compile time.
+        style = "type" if any(c.type == "type" for c in node.children) else "import"
         if package is not None and clause is None:  # import "pkg/polyfill"
-            self.add(node, package, UsageKind.IMPORT, [])
+            self.add_import(node, package, package, style)
             return
         for child in clause.named_children if clause is not None else []:
             if child.type == "identifier":  # default import
                 if package is not None:
                     self._bind(_text(child), package)
-                    self.add(node, package, UsageKind.IMPORT, [])
+                    self.add_import(node, package, package, style)
                 elif local is not None and "default" in local:
                     self._reexported(node, _text(child), local["default"])
             elif child.type == "namespace_import":
                 name = next((c for c in child.named_children if c.type == "identifier"), None)
                 if package is not None and name is not None:
                     self._bind(_text(name), package)
-                    self.add(node, package, UsageKind.IMPORT, [])
+                    self.add_import(node, package, package, style)
             elif child.type == "named_imports":
-                self._named_imports(child, package, local)
+                self._named_imports(child, package, local, style)
 
     def _named_imports(
-        self, node: Node, package: str | None, local: Mapping[str, tuple[str, str]] | None
+        self,
+        node: Node,
+        package: str | None,
+        local: Mapping[str, tuple[str, str]] | None,
+        style: str = "import",
     ) -> None:
         for spec in node.named_children:
             if spec.type != "import_specifier":
@@ -265,7 +313,9 @@ class _FileIndexer:
             alias = _text(spec.child_by_field_name("alias")) or imported
             if package is not None:
                 self._bind(alias, _join(package, imported))
-                self.add(spec, _join(package, imported), UsageKind.IMPORT, [])
+                # ``import { type X } from "pkg"`` is type-only too.
+                kind = "type" if any(c.type == "type" for c in spec.children) else style
+                self.add_import(spec, _join(package, imported), package, kind)
             elif local is not None and imported in local:
                 self._reexported(spec, alias, local[imported])
 
@@ -282,7 +332,7 @@ class _FileIndexer:
         if source is not None and package is None:
             return
         if package is not None and clause is None:  # export * from "pkg"
-            self.add(node, f"{package}.*", UsageKind.IMPORT, [])
+            self.add_import(node, f"{package}.*", package, "export")
             return
         for spec in clause.named_children if clause is not None else []:
             if spec.type != "export_specifier":
@@ -292,12 +342,13 @@ class _FileIndexer:
             if package is not None:
                 qualified = _join(package, name) if name != "default" else package
                 self.exports[alias] = qualified
-                self.add(spec, qualified, UsageKind.IMPORT, [])
+                self.add_import(spec, qualified, package, "export")
             elif name in self.aliases:  # import { x } from "pkg"; export { x }
                 self.exports[alias] = self.aliases[name]
 
-    def _require_target(self, node: Node | None) -> tuple[str, list[str]] | None:
-        """``require("pkg")`` / ``require("pkg").a.b`` / ``await import("pkg")``."""
+    def _require_target(self, node: Node | None) -> tuple[str, list[str], str] | None:
+        """``require("pkg")`` / ``require("pkg").a.b`` / ``await import("pkg")``, as
+        the module, the member trail and the style (``require`` or ``dynamic``)."""
         trail: list[str] = []
         while node is not None and node.type in ("member_expression", "await_expression"):
             if node.type == "member_expression":
@@ -316,16 +367,16 @@ class _FileIndexer:
         package = _package_of(source, self.packages) if source is not None else None
         if package is None:
             return None
-        return package, list(reversed(trail))
+        return package, list(reversed(trail)), "require" if _text(func) == "require" else "dynamic"
 
     def _declarator(self, node: Node) -> None:
         name = node.child_by_field_name("name")
         value = node.child_by_field_name("value")
         target = self._require_target(value)
         if target is not None and name is not None:
-            package, trail = target
+            package, trail, style = target
             base = _join(package, *trail) if trail else package
-            self.add(node, base, UsageKind.IMPORT, [])
+            self.add_import(node, base, package, style)
             if name.type == "identifier":
                 self._bind(_text(name), base)
             elif name.type == "object_pattern":
@@ -337,6 +388,19 @@ class _FileIndexer:
                         val = prop.child_by_field_name("value")
                         if val is not None and val.type == "identifier":
                             self._bind(_text(val), _join(base, key))
+
+    def _module_reference(self, node: Node) -> None:
+        """``jest.mock("pkg/sub")``, ``vi.importActual("pkg")``, ``require.resolve("pkg")``:
+        the module path is named without importing it, and stops resolving the same way."""
+        func = node.child_by_field_name("function")
+        if func is None or _text(func) not in _MODULE_REFERENCE_CALLS:
+            return
+        args = node.child_by_field_name("arguments")
+        first = args.named_children[0] if args is not None and args.named_children else None
+        source = _string_value(first)
+        package = _package_of(source, self.packages) if source is not None else None
+        if package is not None:
+            self.add_import(node, package, package, "mock")
 
     def collect_imports(self, root: Node) -> None:
         for node in _walk(root):
@@ -353,7 +417,9 @@ class _FileIndexer:
                 ):
                     target = self._require_target(node)
                     if target is not None:
-                        self.add(node, target[0], UsageKind.IMPORT, [])
+                        self.add_import(node, target[0], target[0], target[2])
+            elif node.type == "call_expression":
+                self._module_reference(node)
         for node in _walk(root):
             if node.type == "export_statement":
                 self._export_statement(node)
