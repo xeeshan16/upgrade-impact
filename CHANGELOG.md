@@ -8,6 +8,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- npm bumps are checked against the entry points each version publishes,
+  read from the registry's package.json of both versions (`type`, `main`,
+  `exports`; no model needed). A module path the code imports, `require`s,
+  re-exports or mocks that the new `exports` map no longer covers is
+  "affected" (type-only imports "possible"); a `require()` of an entry that
+  became ES-module only is "possible", or "affected" when the project's
+  declared Node floor predates `require()` of ES modules (20.19 / 22.12).
+  They appear as claims with `source: package.json` (ids `M1`, `M2`) in
+  every output, including `--no-llm` and the MCP assessment (`source`).
+  ADR 0008. The eval's notes cache is now `v3` (it stores the manifests).
+- Every import usage records its module path (`module`) and how it is
+  loaded (`import_style`: import, type, export, require, dynamic, mock), and
+  module paths named by `jest.mock`, `vi.mock`, `vi.importActual`,
+  `require.resolve` and similar calls are indexed as imports. A claim that
+  names a module path (`lib/ace`, `pkg.contrib`) now matches named imports
+  from it and modules below it, not only imports of exactly that symbol.
+
 - JavaScript and TypeScript options objects are followed from a call into the
   package to where they are written: through `const` bindings, spreads,
   local functions that return an object, and relative ESM or CommonJS
@@ -19,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- README: one of the held-out "no impact" misses was misread as a broken
+  `react-ace/lib/ace` deep import. It is a regression test the bump commit
+  added for react-ace 15 (superset imports only `react-ace`); the evaluation
+  text is corrected.
 - "No impact" now needs release notes that say something. A major version
   (new major, new minor on 0.x, new patch on 0.0.x) whose notes have no
   breaking-looking line and gave no verified claim is "review: major version,

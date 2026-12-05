@@ -13,9 +13,18 @@ trustworthy comes first.
 
 ## Answers (recall on real breakage)
 
-- [ ] **Import paths as usages.** Index the module path of every import
+- [x] **Import paths as usages.** Index the module path of every import
   (`react-ace/lib/ace`, `lodash/fp`) and match claims about removed entry
   points, deep imports and `exports` map changes against them.
+  *Done after 0.1.0 (ADR 0008), plus two checks from the registry's
+  package.json of both versions: deep imports a new `exports` map hides, and
+  `require()` of an entry that became ES-module only. On the dev split they
+  found nothing and flagged nothing (README). Re-reading the react-ace case
+  that motivated this item showed it was not a deep-import break.*
+- [ ] **Files removed from packages without an `exports` map.** A deep import
+  of `pkg/lib/x` in a package with no map (or a folder mapping) resolves to
+  any file, so a deleted file is not found. Listing the end version's
+  tarball (only when the code has deep imports of it) would close that.
 - [ ] **String-addressed APIs.** Index string literals passed to a package's
   calls (`octokit.request("GET /projects/{id}")`, event names, config keys)
   so claims that name routes or keys can reach them.

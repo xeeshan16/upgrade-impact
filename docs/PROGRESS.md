@@ -614,3 +614,50 @@ Verified locally: ruff, ruff format, mypy strict (src and tests), 436 tests
 ([run 47339553675](https://github.com/xeeshan16/upgrade-impact/actions/runs/47339553675))
 and `edaedac`
 ([run 47340331872](https://github.com/xeeshan16/upgrade-impact/actions/runs/47340331872)).
+
+## Maintenance — 2026-12-05: module paths and npm entry points
+
+Why: the next roadmap item was "import paths as usages", motivated by the
+held-out react-ace 14.0.1 -> 15.0.0 miss in apache/superset, described as a
+`react-ace/lib/ace` deep import that stopped working. react-ace 15.0.0 did
+add an `exports` map that hides `lib/ace` (checked in the registry), but
+re-reading the case showed superset imports only `react-ace`, and the
+labelled lines are a regression test the bump commit added for react-ace
+15's switch to fast-equals. The README's description was wrong and is
+corrected. The packaging breaks themselves (a new `exports` map, a package
+going ESM-only) are common and notes rarely mention them, so they were
+built anyway and measured on the dev split for what they do.
+
+Built:
+
+- `449a2ac`: import usages carry `module` and `import_style`; `jest.mock`,
+  `vi.mock`, `vi.importActual`, `require.resolve` and similar calls are
+  indexed as imports of the path they name; a claim naming a module path
+  matches imports of it or of a module below it (Python too). 6 tests.
+- `6c60093`: `fetch_notes` attaches the npm manifests (`type`, `main`,
+  `exports`) of both versions from the registry document it already
+  downloads (eval notes cache `v3`); `entrypoints.py` resolves subpaths the
+  way Node does (subpath keys, `*` patterns with the most specific winning,
+  folder keys, conditions in key order, fallback arrays, `null`) and reports
+  deep imports the new map hides (affected; type-only possible) and
+  `require()` of entries that lost their CommonJS build (possible, affected
+  under a declared Node floor below 20.19 / 22.12) as `package.json` claims,
+  with or without a model; the review skips them; text, Markdown,
+  annotations and MCP name the source. ADR 0008. 34 tests, using the real
+  published manifests of react-ace 14.0.1 / 15.0.0 and chalk 4.1.2 / 5.0.0.
+
+Measured (index and registry only, no model, all 59 npm bumps of the dev
+split, snapshots exported with `git archive`, locally): the end version
+changed its entry points in 10 bumps; in 4 of them the code had a deep
+import or a `require()` to judge (`html-validate/jest` and `js-yaml`, which
+kept their CommonJS builds; two `@mozilla/glean` subpaths and
+`react-toastify/scss/`, still exported). The checks raised nothing in all 4,
+and none of the 11 labelled fixes is about entry points: no false alarm and
+no recall gain on this split. No `jest.mock`-style module reference occurs
+in any of the 59 snapshots. Worked example, not a dataset case: a
+hypothetical slash 3.0.0 -> 4.0.0 bump on alphagov/govuk-frontend at
+`8522550` gives "affected" on its two `require('slash')` lines, because the
+project declares node `^22.11.0` (README).
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), 476 tests
+(40 new), 94% line coverage of `entrypoints.py`.

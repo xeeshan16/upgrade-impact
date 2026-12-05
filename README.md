@@ -235,7 +235,14 @@ flowchart LR
 5. **Matching.** A claim about a parameter only matches calls that pass it (or
    forward `**kwargs`); removed and renamed symbols match any use; behaviour
    changes on a used symbol are "possible"; claims that name nothing are "needs
-   review" when the package is used at all.
+   review" when the package is used at all. Every import records the module
+   path it loads, so a claim about a module path (`lib/ace`, `pkg.contrib`)
+   reaches the imports, re-exports and `jest.mock`/`vi.mock` calls of it.
+   For npm, two checks need no notes at all: the registry's package.json of
+   both versions says whether a deep import the code uses is still in the
+   `exports` map, and whether a `require()`d entry lost its CommonJS build.
+   They report as `package.json` claims (`M1`, …), with or without a model.
+   See [ADR 0008](docs/adr/0008-entry-points-from-published-manifests.md).
 6. **Review.** Every match that is not certain goes back to the model with a
    numbered window of the code and the note lines around the claim. It answers
    affected / not affected / unclear per line, citing a code line and a note
@@ -347,13 +354,17 @@ about 12.5 minutes per bump on the CPU runner; the naive prompt made 20.
   and 4 of 10 counting "possible" lines; import-grep found the right file in 9
   of 10, at the price of flagging every clean bump.
 - *"No impact" is not yet safe to trust on its own.* Of the 10 bumps it
-  called "no impact", 5 were impact cases. Reading those five: a deep-import
-  path that stopped working (`react-ace/lib/ace`), removed REST routes the
-  code calls as strings (`@octokit/plugin-rest-endpoint-methods`), a breaking
-  change in a transitive dependency (`vite-plugin-pwa` via workbox), and two
-  packages whose notes (4 and 8 lines) describe no breaking change at all (the
-  labels are the lines a maintainer changed on the PR, which can include
-  related cleanup; ADR 0003). On the clean bumps it answered "no impact" 5
+  called "no impact", 5 were impact cases. Reading those five: a regression
+  test the bump commit added for react-ace 15 (labelled as the fix, but
+  superset imports only `react-ace` itself; this was first misread as a
+  broken `react-ace/lib/ace` deep import and corrected after 0.1.0, see
+  [ADR 0008](docs/adr/0008-entry-points-from-published-manifests.md)),
+  removed REST routes the code calls as strings
+  (`@octokit/plugin-rest-endpoint-methods`), a breaking change in a
+  transitive dependency (`vite-plugin-pwa` via workbox), and two packages
+  whose notes (4 and 8 lines) describe no breaking change at all (the labels
+  are the lines a maintainer changed on the PR, which can include related
+  cleanup; ADR 0003). On the clean bumps it answered "no impact" 5
   times and "review" 5 times; 1 impact case had no release notes ("unknown").
 - 20 cases give wide intervals; treat the sample rows as a direction, not a
   ranking. These failure causes were found by reading held-out output, so a
@@ -464,6 +475,43 @@ Lenient hunk recall went from 20.0% to 22.9% and lenient file recall from
 module, a line the fix did not change. Every verdict, and the 0 false alarms,
 stayed the same. One case is a direction, not a rate.
 
+### After 0.1.0: npm entry points from the published package.json (dev split)
+
+Two npm breaks that release notes rarely mention are now checked from the
+registry's package.json of both versions (ADR 0008): a deep import the new
+`exports` map no longer covers, and a `require()` of an entry that became an
+ES module only. Here is what it prints for a bump that is not in the dataset,
+slash 3.0.0 -> 4.0.0 (slash 4 is ESM-only), against alphagov/govuk-frontend's
+real code at `8522550`, without a model (run locally; the release notes
+could not be fetched from the sandbox, the registry could):
+
+```text
+$ upgrade-impact check --package slash --from 3.0.0 --to 4.0.0 --ecosystem npm --repo . --no-llm
+upgrade-impact: slash 3.0.0 -> 4.0.0 (npm)
+release notes: none found
+code: 19 usage(s) of slash in 7 file(s); 294 JavaScript/TypeScript file(s) scanned
+AFFECTED: at least one breaking change reaches your code
+claims: not extracted (--no-llm); 1 entry-point change(s) found in the published package.json
+
+[affected] M1 removed: slash 4.0.0 publishes its main entry as an ES module only; 3.0.0 had a CommonJS build
+  source: published package.json of slash 3.0.0 and 4.0.0
+  symbols: slash
+  packages/govuk-frontend-review/typedoc.config.js:8  const slash = require('slash')  (require()s slash, an ES module in 4.0.0; the project declares node ^22.11.0, and Node 22.11.0 cannot require() an ES module)
+  shared/lib/files.js:9  const slash = require('slash')  (require()s slash, an ES module in 4.0.0; the project declares node ^22.11.0, and Node 22.11.0 cannot require() an ES module)
+```
+
+Measured on all 59 npm bumps of the dev split (11 impact, 48 clean; index
+and registry only, no model, snapshots exported with `git archive`): the end
+version changed its entry points in 10 bumps, and in 4 of those the code had
+a deep import or a `require()` the checks had to judge (`html-validate/jest`,
+`require("js-yaml")`, two `@mozilla/glean` subpaths, `react-toastify/scss`).
+They raised nothing in all 4, and none of the 11 labelled fixes is about
+entry points, so on this split the checks **found nothing and flagged
+nothing**: no false alarm, and no recall gain to report. Whether they catch
+real breaks has to be measured on new cases. The held-out react-ace case
+that prompted this work turned out not to be an entry-point break (see the
+correction above).
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -546,8 +594,11 @@ on a span.
   ([dev-split numbers](#after-010-thin-release-notes-and-migration-guides-dev-split)),
   and migration guides in the package's repository are now read (guides on
   docs sites are listed, not read, and hold "review"),
-  but import-path changes (`pkg/lib/x` deep imports), string-addressed APIs
-  (REST routes, event names), dependency changes the notes do not mention,
+  and npm entry-point changes (deep imports a new `exports` map hides,
+  CommonJS builds that were dropped) are read from the published
+  package.json, but string-addressed APIs (REST routes, event names), files
+  removed from a package without an `exports` map, dependency changes the
+  notes do not mention,
   and breaks in minor releases whose notes do not mention them are still not
   caught. Holding quiet majors costs clean bumps too: without a model, half
   of the dev split's clean "no impact" answers became "review".
@@ -594,8 +645,8 @@ on a span.
 The [roadmap](docs/ROADMAP.md) has the list. The first three follow from the
 held-out misses: read deprecation history (and migration guides on docs
 sites; guides in the package's repository are read since 0.1.0), so claims
-name the API that changed; index import paths and string
-routes as usages; and measure a hosted model on the same sample, to separate
+name the API that changed; index string routes and event names as usages;
+and measure a hosted model on the same sample, to separate
 what the pipeline contributes from what a 7B model can read.
 
 ## Development
