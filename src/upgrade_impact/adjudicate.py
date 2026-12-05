@@ -375,6 +375,8 @@ def rank_usages(claim: Claim, notes: ReleaseNotes, usages: Sequence[Usage]) -> l
 def _needs_model(result: ClaimResult) -> bool:
     if result.claim.kind == ClaimKind.DROPPED_SUPPORT:
         return False  # about runtimes, not code lines
+    if result.claim.source != "notes":
+        return False  # from the published manifests: no note line to cite
     return result.status in (ClaimStatus.POSSIBLE, ClaimStatus.NEEDS_REVIEW)
 
 

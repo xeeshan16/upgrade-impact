@@ -7,6 +7,7 @@ is one of these pydantic models, so the JSON output has a stable, typed shape.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -51,6 +52,18 @@ class NotesSection(BaseModel):
     lines: list[str]
 
 
+class PublishedManifest(BaseModel):
+    """The entry-point fields of one published npm version's package.json: what a
+    consumer may import from it, and in which module format."""
+
+    version: str
+    type: str | None = Field(default=None, description="'module' or 'commonjs' (default)")
+    main: str | None = None
+    exports: Any = Field(
+        default=None, description="The 'exports' field as published (null when absent)."
+    )
+
+
 class ReleaseNotes(BaseModel):
     """The notes between two versions, with globally numbered lines."""
 
@@ -63,6 +76,11 @@ class ReleaseNotes(BaseModel):
         default_factory=list,
         description="Migration guides the notes link to that were not read (another "
         "host, a fetch error or a limit). The breaking changes may be listed there.",
+    )
+    manifests: list[PublishedManifest] = Field(
+        default_factory=list,
+        description="npm only: the published package.json entry points of the start "
+        "and end versions, from the registry (empty when either is unavailable).",
     )
 
     @classmethod
@@ -133,6 +151,11 @@ class Claim(BaseModel):
     unverified_symbols: list[str] = Field(
         default_factory=list,
         description="Symbols the model named that appear nowhere in the release notes.",
+    )
+    source: str = Field(
+        default="notes",
+        description="notes (a change stated in release-note lines, cited) or package.json "
+        "(found by comparing the two versions' published manifests; no note lines).",
     )
 
 

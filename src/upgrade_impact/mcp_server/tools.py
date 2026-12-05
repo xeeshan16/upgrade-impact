@@ -619,6 +619,9 @@ def assessment(report: Report) -> dict[str, Any]:
                     "status": r.status.value,
                     "kind": r.claim.kind.value,
                     "summary": _clip(r.claim.summary),
+                    # "notes" (cited release-note lines) or "package.json" (the two
+                    # versions' published entry points; no note lines).
+                    "source": r.claim.source,
                     "notes": [
                         {"line": e.line, "quote": _clip(e.quote)}
                         for e in r.claim.evidence

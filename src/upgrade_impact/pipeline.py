@@ -17,6 +17,7 @@ from pathlib import Path
 from upgrade_impact.adjudicate import SourceFiles, adjudicate
 from upgrade_impact.bump import FileDiff, patch_lines, resolve_bumps, split_unified_diff
 from upgrade_impact.config import Settings
+from upgrade_impact.entrypoints import entry_point_results
 from upgrade_impact.extract import extract_claims, uncovered_lines, verify_claims
 from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
@@ -28,6 +29,8 @@ from upgrade_impact.models import (
     Bump,
     BumpReport,
     Claim,
+    ClaimResult,
+    ClaimStatus,
     Ecosystem,
     ReleaseNotes,
     Report,
@@ -206,7 +209,12 @@ def fetch_notes(
         notes = collect_notes(bump, None, github, pr_body=pr_body)
         notes.warnings.insert(0, f"registry lookup failed: {exc}")
         return notes
-    return with_guides(collect_notes(bump, info, github, pr_body=pr_body), bump, github)
+    notes = with_guides(collect_notes(bump, info, github, pr_body=pr_body), bump, github)
+    start = info.manifests.get(bump.from_version or "")
+    end = info.manifests.get(bump.to_version)
+    if start is not None and end is not None:
+        notes.manifests = [start, end]
+    return notes
 
 
 def check_bump(
@@ -242,6 +250,9 @@ def check_bump(
 
     names, usages = _index(report, code_root, import_names)
     floor = project_floor(code_root, bump.ecosystem)
+    # Deterministic, from the registry's manifests: deep imports the new `exports`
+    # map hides and CommonJS builds that were dropped. Reported with or without a model.
+    from_manifests = entry_point_results(notes, usages, bump.package, floor)
     report.suspicious = [
         line for n in suspicious_lines(notes) if (line := notes.line(n)) is not None
     ]
@@ -256,6 +267,7 @@ def check_bump(
         chat = None
     if chat is None or not notes.lines:
         # Without a model, the lines that read like breaking changes are the summary.
+        report.results = from_manifests
         _settle_uncovered(report, notes, uncovered_lines(notes, []), floor, bump)
         _settle_gaps(report, notes, [], bump)
         return report
@@ -296,6 +308,7 @@ def check_bump(
 
     report.results = match_claims(claims, usages, names)
     apply_runtime(report.results, notes, floor, bump.ecosystem)
+    report.results = _merge(from_manifests, report.results)
     if review and settings.max_candidates > 0 and not _skip(report, deadline, "review"):
         _review(report, chat, notes=notes, usages=usages, code_root=code_root, settings=settings)
     dismissed = {d.line.n for d in report.dismissed}
@@ -308,6 +321,13 @@ def check_bump(
     )
     _settle_gaps(report, notes, claims, bump)
     return report
+
+
+def _merge(first: list[ClaimResult], rest: list[ClaimResult]) -> list[ClaimResult]:
+    """Manifest findings with the notes' claims, affected first, then possible
+    (stable, so the claims keep their order)."""
+    rank = {ClaimStatus.AFFECTED: 0, ClaimStatus.POSSIBLE: 1}
+    return sorted([*first, *rest], key=lambda r: rank.get(r.status, 2))
 
 
 def _review(

@@ -52,8 +52,24 @@ def _imports_summary(result: ClaimResult) -> str:
     return f"imported in {shown}; {result.matches[0].reason}"
 
 
+def _from_manifest(result: ClaimResult) -> bool:
+    return result.claim.source != "notes"
+
+
+def _source_text(result: ClaimResult, bump: BumpReport) -> str:
+    """Where a claim that cites no note line comes from."""
+    b = bump.bump
+    return f"published package.json of {b.package} {b.from_version or '?'} and {b.to_version}"
+
+
 def _headline(report: BumpReport) -> str:
     if report.model is None:
+        found = [r for r in report.results if _from_manifest(r)]
+        if found:
+            return (
+                "claims: not extracted (--no-llm); "
+                f"{len(found)} entry-point change(s) found in the published package.json"
+            )
         return "claims: not extracted (--no-llm)"
     total = len(report.results)
     parts = [
@@ -161,12 +177,14 @@ def _decision(match: Match) -> str | None:
     return f"model: {decision.verdict.value}{where}: {decision.reason}"
 
 
-def _text_result(result: ClaimResult) -> list[str]:
+def _text_result(result: ClaimResult, bump: BumpReport) -> list[str]:
     claim = result.claim
     out = ["", f"[{result.status.value}] {claim.id} {claim.kind.value}: {claim.summary}"]
     out.extend(
         f'  notes N{n} ({version}): "{quote}"{note}' for n, quote, version, note in _quote(result)
     )
+    if _from_manifest(result):
+        out.append(f"  source: {_source_text(result, bump)}")
     if claim.symbols or claim.parameters:
         names = ", ".join([*claim.symbols, *(f"{p}=" for p in claim.parameters)])
         out.append(f"  symbols: {names}")
@@ -311,7 +329,7 @@ def render_text(report: Report) -> str:
     for bump_report in report.ordered():
         out.extend(_text_header(bump_report))
         for result in bump_report.results:
-            out.extend(_text_result(result))
+            out.extend(_text_result(result, bump_report))
         out.extend(_text_uncovered(bump_report))
         out.extend(_text_dependencies(bump_report))
         out.extend(_text_guides(bump_report))
@@ -389,6 +407,8 @@ def _markdown_bumps(report: Report) -> list[str]:
             for result in bump_report.results:
                 claim = result.claim
                 cites = "<br>".join(f"N{line}: “{quote}”" for line, quote, _, _ in _quote(result))
+                if _from_manifest(result):
+                    cites = _source_text(result, bump_report)
                 code = (
                     _imports_summary(result)
                     if _imports_only(result)
@@ -495,7 +515,12 @@ def render_annotations(report: Report) -> str:
                     continue
                 seen.add(key)
                 title = f"{bump.package} {bump.to_version}: {result.claim.kind.value}"
-                message = f"{result.claim.summary} (release notes {cites or 'unverified'})"
+                origin = (
+                    _source_text(result, bump_report)
+                    if _from_manifest(result)
+                    else f"release notes {cites or 'unverified'}"
+                )
+                message = f"{result.claim.summary} ({origin})"
                 message += f"\n{match.reason}"
                 if decision := _decision(match):
                     message += f"\n{decision}"

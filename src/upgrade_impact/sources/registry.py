@@ -11,7 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from upgrade_impact import __version__
-from upgrade_impact.models import Ecosystem
+from upgrade_impact.models import Ecosystem, PublishedManifest
 from upgrade_impact.sources.github import parse_github_repo
 
 # PyPI ``project_urls`` keys that usually point at the code, most specific first.
@@ -41,6 +41,8 @@ class PackageInfo:
     directory: str | None = None
     changelog_url: str | None = None
     versions: list[str] = field(default_factory=list)
+    manifests: dict[str, PublishedManifest] = field(default_factory=dict)
+    """npm only: each version's published entry-point fields."""
 
 
 def _pick_repo(urls: dict[str, str]) -> tuple[str, str] | None:
@@ -85,12 +87,32 @@ def npm_info(data: dict[str, Any], name: str) -> PackageInfo:
     repo = parse_github_repo(url)
     if repo is None:
         repo = parse_github_repo(str(data.get("homepage") or ""))
+    versions = data.get("versions") or {}
     return PackageInfo(
         ecosystem=Ecosystem.NPM,
         name=data.get("name") or name,
         repository=repo,
         directory=directory.strip("/") if isinstance(directory, str) else None,
-        versions=list((data.get("versions") or {}).keys()),
+        versions=list(versions.keys()),
+        manifests={
+            v: manifest
+            for v, doc in versions.items()
+            if (manifest := npm_manifest(v, doc)) is not None
+        },
+    )
+
+
+def npm_manifest(version: str, doc: Any) -> PublishedManifest | None:
+    """The entry-point fields of one version document of an npm packument."""
+    if not isinstance(doc, dict):
+        return None
+    kind = doc.get("type")
+    main = doc.get("main")
+    return PublishedManifest(
+        version=version,
+        type=kind if isinstance(kind, str) else None,
+        main=main if isinstance(main, str) else None,
+        exports=doc.get("exports"),
     )
 
 
