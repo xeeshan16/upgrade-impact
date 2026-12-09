@@ -34,6 +34,11 @@ RETRYABLE = frozenset({429, 500, 502, 503, 504})
 
 MAX_TARBALL_BYTES = 200 * 1024 * 1024
 MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024
+# Lock files of large JavaScript projects run to several megabytes.
+MAX_LOCKFILE_BYTES = 32 * 1024 * 1024
+LOCKFILE_NAMES = frozenset(
+    {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
+)
 
 
 class GitHubError(RuntimeError):
@@ -220,9 +225,12 @@ def extract_source(data: bytes, dest: Path, suffixes: Iterable[str]) -> int:
     root = dest.resolve()
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
         for member in archive:
-            if not member.isfile() or member.size > MAX_SOURCE_FILE_BYTES:
+            if not member.isfile():
                 continue
             parts = PurePosixPath(member.name).parts[1:]
+            limit = MAX_LOCKFILE_BYTES if parts and parts[-1] in LOCKFILE_NAMES else None
+            if member.size > (limit or MAX_SOURCE_FILE_BYTES):
+                continue
             if not parts or any(p in ("..", "") or p.startswith("/") for p in parts):
                 continue
             relative = PurePosixPath(*parts)

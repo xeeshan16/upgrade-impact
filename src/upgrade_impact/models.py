@@ -154,8 +154,9 @@ class Claim(BaseModel):
     )
     source: str = Field(
         default="notes",
-        description="notes (a change stated in release-note lines, cited) or package.json "
-        "(found by comparing the two versions' published manifests; no note lines).",
+        description="notes (a change stated in release-note lines, cited), package.json "
+        "(found by comparing the two versions' published manifests; no note lines) or "
+        "lockfile (another installed package's range excludes the new version).",
     )
 
 
@@ -344,6 +345,43 @@ class DismissedLine(BaseModel):
     reason: str
 
 
+class Skew(BaseModel):
+    """Another installed package whose own range on the bumped package excludes the
+    new version, read from a lock file (npm, Yarn or pnpm). After the bump the tree
+    holds two copies of the package, or the other package runs against a version
+    it does not declare support for."""
+
+    dependent: str
+    dependent_version: str | None = None
+    spec: str = Field(
+        description="The range the dependent declares, or the version it resolved to "
+        "when the lock file records only that (pnpm, ordinary dependencies)."
+    )
+    declared: bool = Field(default=True, description="False when ``spec`` is a resolved version.")
+    kind: str = Field(description="dependency, optional, peer or optional peer")
+    keeps: str | None = Field(
+        default=None,
+        description="The version of the bumped package this dependent gets, when the lock "
+        "file says and it is not the new version.",
+    )
+    lockfile: str
+    line: int | None = None
+    copies: int = Field(default=1, description="Lock entries that declare the same range.")
+    imported_at: list[str] = Field(
+        default_factory=list,
+        description="Where the analysed code imports the dependent (``path:line``).",
+    )
+    claim: str | None = Field(
+        default=None,
+        description="Id of the lockfile claim that lists the code lines where the two "
+        "copies meet (set when the code imports both packages).",
+    )
+
+    @property
+    def peer(self) -> bool:
+        return self.kind == "peer"
+
+
 class BumpReport(BaseModel):
     """The answer for one bump."""
 
@@ -389,6 +427,16 @@ class BumpReport(BaseModel):
         "read (another host, a fetch error or a limit). The list of breaking changes is "
         "there, so the bump is 'review', not 'no impact'.",
     )
+    skew: list[Skew] = Field(
+        default_factory=list,
+        description="Installed packages whose range on the bumped package excludes the new "
+        "version (npm lock files). Those the code imports alongside the package become "
+        "``lockfile`` claims; a peer range the new version is outside keeps the bump at "
+        "'review'; the rest are listed for information.",
+    )
+    lockfiles: list[str] = Field(
+        default_factory=list, description="Lock files that install the bumped package."
+    )
     index: IndexStats = Field(default_factory=IndexStats)
     model: ModelRun | None = None
     adjudication: ModelRun | None = Field(
@@ -428,8 +476,9 @@ class BumpReport(BaseModel):
         lines no claim covers), ``suspicious`` (note lines that read like injection),
         ``dependency`` (note lines raising a dependency to a new major), ``thin_notes`` (a
         major version whose notes list no breaking change), ``guide`` (migration guides
-        the notes link to that were not read) and ``budget`` (model stages skipped when
-        the time budget ran out)."""
+        the notes link to that were not read), ``peer`` (installed packages whose peer
+        range excludes the new version, not already a claim) and ``budget`` (model stages
+        skipped when the time budget ran out)."""
         needs = [r for r in self.results if r.status == ClaimStatus.NEEDS_REVIEW]
         causes = {
             "possible": self.count(ClaimStatus.POSSIBLE),
@@ -440,6 +489,7 @@ class BumpReport(BaseModel):
             "dependency": len(self.dependencies),
             "thin_notes": int(self.thin_notes and bool(self.notes_lines)),
             "guide": len(self.unread_guides) if self.notes_lines else 0,
+            "peer": sum(1 for s in self.skew if s.peer and s.claim is None),
             "budget": len(self.skipped) if self.notes_lines else 0,
         }
         return {k: v for k, v in causes.items() if v}
@@ -466,6 +516,10 @@ class BumpReport(BaseModel):
             reasons.append("major version, but the notes list no breaking change")
         if n := causes.get("guide"):
             reasons.append(f"{n} linked migration guide(s) not read")
+        if n := causes.get("peer"):
+            reasons.append(
+                f"{n} installed package(s) declare a peer range the new version is outside"
+            )
         if causes.get("budget"):
             reasons.append(f"time budget ran out before: {', '.join(self.skipped)}")
         return reasons

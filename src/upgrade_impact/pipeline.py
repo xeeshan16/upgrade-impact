@@ -24,6 +24,7 @@ from upgrade_impact.guard import suspicious_lines
 from upgrade_impact.guides import with_guides
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
 from upgrade_impact.index.python import import_names_for, index_repository
+from upgrade_impact.lockfiles import LOCKFILES
 from upgrade_impact.match import match_claims
 from upgrade_impact.models import (
     Bump,
@@ -48,6 +49,7 @@ from upgrade_impact.runtime import (
     project_floor,
     runtime_dismissals,
 )
+from upgrade_impact.skew import find_skew, skew_results
 from upgrade_impact.sources.github import (
     GitHubClient,
     GitHubError,
@@ -60,9 +62,9 @@ from upgrade_impact.telemetry import get_telemetry
 log = logging.getLogger(__name__)
 
 SOURCE_SUFFIXES = (".py", ".pyi", *JS_SUFFIXES)
-# What a PR's code download keeps: the source files plus the manifests that
-# declare the runtime floor (matched as name suffixes).
-DOWNLOAD_SUFFIXES = (*SOURCE_SUFFIXES, *MANIFEST_FILES)
+# What a PR's code download keeps: the source files, the manifests that declare
+# the runtime floor and the lock files (matched as name suffixes).
+DOWNLOAD_SUFFIXES = (*SOURCE_SUFFIXES, *MANIFEST_FILES, *LOCKFILES)
 
 
 class CheckError(RuntimeError):
@@ -181,8 +183,8 @@ def resolve_code_root(
     ):
         return cwd, [f"using the local checkout in {cwd} for {target.pr.slug}"]
     ref = target.head_sha or f"refs/pull/{target.pr.number}/head"
-    # "v2": downloads made before manifests were kept lack them.
-    key = hashlib.sha256(f"v2|{target.pr.slug}@{ref}".encode()).hexdigest()[:16]
+    # "v3": downloads made before manifests (v2) and lock files (v3) were kept lack them.
+    key = hashlib.sha256(f"v3|{target.pr.slug}@{ref}".encode()).hexdigest()[:16]
     dest = default_cache_dir(settings, env) / "repos" / f"{target.pr.owner}-{target.pr.repo}-{key}"
     marker = dest / ".complete"
     if not marker.exists():
@@ -252,7 +254,12 @@ def check_bump(
     floor = project_floor(code_root, bump.ecosystem)
     # Deterministic, from the registry's manifests: deep imports the new `exports`
     # map hides and CommonJS builds that were dropped. Reported with or without a model.
-    from_manifests = entry_point_results(notes, usages, bump.package, floor)
+    # Also deterministic, from the lock files: installed packages whose range the bump
+    # leaves behind (a second copy, or a peer range the new version is outside).
+    from_manifests = [
+        *entry_point_results(notes, usages, bump.package, floor),
+        *_lockfile_results(report, code_root, usages),
+    ]
     report.suspicious = [
         line for n in suspicious_lines(notes) if (line := notes.line(n)) is not None
     ]
@@ -321,6 +328,24 @@ def check_bump(
     )
     _settle_gaps(report, notes, claims, bump)
     return report
+
+
+def _lockfile_results(
+    report: BumpReport, code_root: Path, usages: list[Usage]
+) -> list[ClaimResult]:
+    """Version skew from the lock files; claims where the code imports both copies.
+    npm only: a Python environment holds one copy of each distribution."""
+    if report.bump.ecosystem != Ecosystem.NPM:
+        return []
+    with get_telemetry().stage("lockfile") as stage:
+        report.skew, report.lockfiles = find_skew(code_root, report.bump)
+        stage.set("lockfiles", len(report.lockfiles))
+        stage.set("skew", len(report.skew))
+        if not report.skew:
+            return []
+        names = sorted({s.dependent for s in report.skew})
+        dependents = index_js_repository(code_root, names).usages
+        return skew_results(report.skew, report.bump, usages, dependents)
 
 
 def _merge(first: list[ClaimResult], rest: list[ClaimResult]) -> list[ClaimResult]:

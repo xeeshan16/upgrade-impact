@@ -619,8 +619,10 @@ def assessment(report: Report) -> dict[str, Any]:
                     "status": r.status.value,
                     "kind": r.claim.kind.value,
                     "summary": _clip(r.claim.summary),
-                    # "notes" (cited release-note lines) or "package.json" (the two
-                    # versions' published entry points; no note lines).
+                    # "notes" (cited release-note lines), "package.json" (the two
+                    # versions' published entry points) or "lockfile" (another
+                    # installed package keeps the old version); the last two cite
+                    # no note lines.
                     "source": r.claim.source,
                     "notes": [
                         {"line": e.line, "quote": _clip(e.quote)}
@@ -656,6 +658,21 @@ def assessment(report: Report) -> dict[str, Any]:
                     {"line": n.n, "text": _clip(n.text)} for n in b.dependencies[:20]
                 ],
                 "unread_migration_guides": b.unread_guides[:10],
+                "version_skew": [
+                    {
+                        "dependent": s.dependent,
+                        "dependent_version": s.dependent_version,
+                        "kind": s.kind,
+                        "range": s.spec if s.declared else None,
+                        "resolved": s.spec if not s.declared else None,
+                        "keeps": s.keeps,
+                        "lockfile": s.lockfile,
+                        "line": s.line,
+                        "imported_at": s.imported_at[:5],
+                        "claim": s.claim,
+                    }
+                    for s in b.skew[:20]
+                ],
                 "instruction_like_note_lines": [n.n for n in b.suspicious],
                 "warnings": b.warnings,
             }

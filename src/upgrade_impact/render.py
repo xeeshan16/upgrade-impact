@@ -13,7 +13,9 @@ from upgrade_impact.models import (
     ModelRun,
     NoteLine,
     Report,
+    Skew,
 )
+from upgrade_impact.skew import describe as describe_skew
 
 # GitHub shows at most 10 annotations of each level per step; a few more than
 # that would be dropped silently, so the rest are counted in one notice.
@@ -59,17 +61,30 @@ def _from_manifest(result: ClaimResult) -> bool:
 def _source_text(result: ClaimResult, bump: BumpReport) -> str:
     """Where a claim that cites no note line comes from."""
     b = bump.bump
+    if result.claim.source == "lockfile":
+        where = sorted(
+            {f"{s.lockfile}:{s.line}" if s.line else s.lockfile for s in _skews_of(result, bump)}
+        )
+        return "lock file " + (", ".join(where[:3]) or ", ".join(bump.lockfiles[:3]))
     return f"published package.json of {b.package} {b.from_version or '?'} and {b.to_version}"
+
+
+def _skews_of(result: ClaimResult, bump: BumpReport) -> list[Skew]:
+    return [s for s in bump.skew if s.claim == result.claim.id]
 
 
 def _headline(report: BumpReport) -> str:
     if report.model is None:
-        found = [r for r in report.results if _from_manifest(r)]
-        if found:
-            return (
-                "claims: not extracted (--no-llm); "
-                f"{len(found)} entry-point change(s) found in the published package.json"
+        found = [
+            f"{n} {label}"
+            for source, label in (
+                ("package.json", "entry-point change(s) found in the published package.json"),
+                ("lockfile", "version-skew finding(s) from the lock file"),
             )
+            if (n := sum(1 for r in report.results if r.claim.source == source))
+        ]
+        if found:
+            return "claims: not extracted (--no-llm); " + "; ".join(found)
         return "claims: not extracted (--no-llm)"
     total = len(report.results)
     parts = [
@@ -256,6 +271,33 @@ def _text_guides(report: BumpReport) -> list[str]:
     return out
 
 
+def _skew_text(skew: Skew, bump: BumpReport) -> str:
+    where = f"{skew.lockfile}:{skew.line}" if skew.line else skew.lockfile
+    more = f", {skew.copies} entries" if skew.copies > 1 else ""
+    text = f"{describe_skew(skew, bump.bump)} ({where}{more})"
+    if skew.claim:
+        text += f"; see {skew.claim}"
+    elif skew.peer:
+        text += "; peer range: holds review"
+    elif skew.imported_at:
+        text += f"; imported at {', '.join(skew.imported_at[:2])}"
+    return text
+
+
+def _text_skew(report: BumpReport) -> list[str]:
+    if not report.skew:
+        return []
+    out = [
+        "",
+        f"[lockfile] {len(report.skew)} installed package(s) declare a range on "
+        f"{report.bump.package} that {report.bump.to_version} is outside:",
+    ]
+    out.extend(f"  {_skew_text(s, report)}" for s in report.skew[:MAX_MATCHES_SHOWN])
+    if len(report.skew) > MAX_MATCHES_SHOWN:
+        out.append(f"  ... and {len(report.skew) - MAX_MATCHES_SHOWN} more")
+    return out
+
+
 def _text_dismissed(report: BumpReport) -> list[str]:
     if not report.dismissed:
         return []
@@ -333,6 +375,7 @@ def render_text(report: Report) -> str:
         out.extend(_text_uncovered(bump_report))
         out.extend(_text_dependencies(bump_report))
         out.extend(_text_guides(bump_report))
+        out.extend(_text_skew(bump_report))
         out.extend(_text_dismissed(bump_report))
         lines = _run_lines(bump_report)
         if lines:
@@ -379,6 +422,19 @@ def _markdown_note_list(title: str, notes: list[NoteLine]) -> list[str]:
     out.extend(
         f"- N{note.n} ({note.version}): {note.text.strip()}" for note in notes[:MAX_MATCHES_SHOWN]
     )
+    return [*out, ""]
+
+
+def _markdown_skew(report: BumpReport) -> list[str]:
+    if not report.skew:
+        return []
+    bump = report.bump
+    out = [
+        f"Installed packages whose range on `{bump.package}` {bump.to_version} is outside "
+        "(from the lock file):",
+        "",
+    ]
+    out.extend(f"- {_skew_text(s, report)}" for s in report.skew[:MAX_MATCHES_SHOWN])
     return [*out, ""]
 
 
@@ -454,6 +510,7 @@ def _markdown_bumps(report: Report) -> list[str]:
             out.append("")
             out.extend(f"- <{url}>" for url in bump_report.unread_guides[:MAX_MATCHES_SHOWN])
             out.append("")
+        out.extend(_markdown_skew(bump_report))
         if bump_report.dismissed:
             out.append(
                 "<details><summary>Breaking-looking note lines ruled out "

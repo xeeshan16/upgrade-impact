@@ -29,6 +29,7 @@ _CAUSES = {
     "dependency": "dependency majors",
     "thin_notes": "major with no listed break",
     "guide": "unread migration guides",
+    "peer": "peer ranges left behind",
     "budget": "time budget",
 }
 
