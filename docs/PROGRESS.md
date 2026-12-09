@@ -661,3 +661,49 @@ project declares node `^22.11.0` (README).
 
 Verified locally: ruff, ruff format, mypy strict (src and tests), 476 tests
 (40 new), 94% line coverage of `entrypoints.py`.
+
+## Maintenance — 2026-12-09: version skew from lock files
+
+Why: the next answer-quality roadmap item was "string-addressed APIs",
+motivated by the held-out `@octokit/plugin-rest-endpoint-methods` 17 -> 18
+miss in github/codeql-action, filed as "REST routes the code calls as
+strings". Reading the fix commit (`1bcdd0c`) showed something else: 18.0.0
+only added methods, `@actions/github` still required `^17.0.0`, so npm kept
+a second copy for it, and the code typed `@actions/github`'s client with
+the v18 `Api` type. The fix changed the type imports and the alias. The
+README's description was wrong and is corrected, and the cause that is
+actually in the data (version skew) was built instead.
+
+Built:
+
+- `npm_semver.py`: npm's range grammar (`^`, `~`, x-ranges, hyphens, `||`,
+  pre-release rules); aliases, tags, git and file specifiers are unknown,
+  not guessed. 53 table tests.
+- `lockfiles.py`: one reader for `package-lock.json` / `npm-shrinkwrap.json`
+  v1 to v3 (with Node's lookup for which copy a dependent gets), Yarn 1 and
+  2+ (descriptors name the entry that resolves them), and pnpm 5.x to 9.x
+  (peer ranges; resolved versions only for ordinary dependencies; pnpm 10's
+  two-document files). Unrelated lock files are skipped on a text check
+  before parsing. PyYAML is a new runtime dependency.
+- `skew.py`: a range that accepted the old version and rejects the new one
+  is skew; lock files that install neither version line are ignored. A
+  file that imports the package keeping the old copy and imports the
+  bumped one type-only (or checks `instanceof` against it) gives a
+  `lockfile` claim, "possible"; a peer range left behind holds "review";
+  the rest is listed. Wired into `check_bump` (with and without a model),
+  text, Markdown, annotations and the MCP assessment (`version_skew`). PR
+  downloads and eval snapshots keep lock files (`snapshots-v3`). ADR 0009.
+
+Measured (lock files and index only, no model, all 59 npm bumps of the dev
+split, locally): 50 have a lock file and 10 show skew (9 clean, 1 impact).
+The first rule, "possible wherever the code imports both packages", raised
+claims on 8 of them, 7 clean, none about what a fix changed; that is why
+claims now need a type-only import or an `instanceof` check. With it, no
+claim on the split, one clean bump at "review" for a peer range (nestjs/nest
+file-type 20 -> 21), no recall gain (no labelled fix is a skew). On the
+held-out octokit case, read to design the rule and not re-scored, the
+claim lands on all four source lines the fix changed. The README shows that
+run's real output.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), 548 tests
+(72 new).

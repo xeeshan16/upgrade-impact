@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- npm bumps are checked against the project's lock files
+  (`package-lock.json` / `npm-shrinkwrap.json` v1 to v3, `yarn.lock` for
+  Yarn 1 and 2+, `pnpm-lock.yaml` 5.x to 9.x) for version skew: installed
+  packages whose declared range accepted the old version and rejects the
+  new one, so the bump leaves them on a second copy. Where a file imports
+  such a package and also imports the bumped one type-only or checks
+  `instanceof` against it, the report has a `lockfile` claim (`L1`, …,
+  "possible") on those lines; a peer range left behind holds the bump at
+  "review" (new review cause `peer`); every skew is listed in text,
+  Markdown and the MCP assessment (`version_skew`) with its lock-file line.
+  npm semver ranges are evaluated by a new `npm_semver` module. ADR 0009.
+- PR downloads and eval snapshots keep lock files (up to 32 MB each); the
+  snapshot cache is now `snapshots-v3` and the PR download key `v3`. New
+  runtime dependency: PyYAML (pnpm lock files).
+
 - npm bumps are checked against the entry points each version publishes,
   read from the registry's package.json of both versions (`type`, `main`,
   `exports`; no model needed). A module path the code imports, `require`s,
@@ -36,6 +51,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- README: the held-out `@octokit/plugin-rest-endpoint-methods` miss was
+  filed under "REST routes the code calls as strings". It is version skew:
+  18.0.0 only added methods, and `@actions/github` kept 17.x as a second
+  copy whose types the code mixed with the new one (ADR 0009).
 - README: one of the held-out "no impact" misses was misread as a broken
   `react-ace/lib/ace` deep import. It is a regression test the bump commit
   added for react-ace 15 (superset imports only `react-ace`); the evaluation

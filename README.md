@@ -243,6 +243,13 @@ flowchart LR
    `exports` map, and whether a `require()`d entry lost its CommonJS build.
    They report as `package.json` claims (`M1`, …), with or without a model.
    See [ADR 0008](docs/adr/0008-entry-points-from-published-manifests.md).
+   The project's lock file (npm, Yarn or pnpm) says which other installed
+   packages accepted the old version and reject the new one: after the bump
+   they keep a second copy. Where a file imports such a package and also
+   imports the bumped one type-only (or checks `instanceof` against it), the
+   two copies meet, and that is a `lockfile` claim (`L1`, …); a peer range
+   left behind holds "review". See
+   [ADR 0009](docs/adr/0009-version-skew-from-lock-files.md).
 6. **Review.** Every match that is not certain goes back to the model with a
    numbered window of the code and the note lines around the claim. It answers
    affected / not affected / unclear per line, citing a code line and a note
@@ -359,8 +366,10 @@ about 12.5 minutes per bump on the CPU runner; the naive prompt made 20.
   superset imports only `react-ace` itself; this was first misread as a
   broken `react-ace/lib/ace` deep import and corrected after 0.1.0, see
   [ADR 0008](docs/adr/0008-entry-points-from-published-manifests.md)),
-  removed REST routes the code calls as strings
-  (`@octokit/plugin-rest-endpoint-methods`), a breaking change in a
+  a second copy of `@octokit/plugin-rest-endpoint-methods` left behind
+  by another dependency (first filed as "REST routes the code calls as
+  strings"; corrected after 0.1.0, see
+  [ADR 0009](docs/adr/0009-version-skew-from-lock-files.md)), a breaking change in a
   transitive dependency (`vite-plugin-pwa` via workbox), and two packages
   whose notes (4 and 8 lines) describe no breaking change at all (the labels
   are the lines a maintainer changed on the PR, which can include related
@@ -512,6 +521,54 @@ real breaks has to be measured on new cases. The held-out react-ace case
 that prompted this work turned out not to be an entry-point break (see the
 correction above).
 
+### After 0.1.0: version skew from the lock file (dev split)
+
+Re-reading the held-out octokit miss showed it was not about strings at all.
+`@octokit/plugin-rest-endpoint-methods` 18.0.0 only added methods, but
+`@actions/github` still required `^17.0.0`, so the bump left two copies
+installed, and codeql-action typed `@actions/github`'s client with the v18
+`Api` type (ADR 0009). The lock file says all of this. Here is the check on
+that case's snapshot (github/codeql-action at `25694c0`, the bot's commit),
+without a model (run locally; the release notes could not be fetched from
+the sandbox, so their warnings are left out):
+
+```text
+$ upgrade-impact check --package @octokit/plugin-rest-endpoint-methods --from 17.0.0 --to 18.0.0 --ecosystem npm --repo . --no-llm
+upgrade-impact: @octokit/plugin-rest-endpoint-methods 17.0.0 -> 18.0.0 (npm)
+release notes: none found
+code: 4 usage(s) of @octokit/plugin-rest-endpoint-methods in 2 file(s); 177 JavaScript/TypeScript file(s) scanned
+REVIEW: possible impact; read the matched lines
+why review: 1 claim(s) with possible matches
+claims: not extracted (--no-llm); 1 version-skew finding(s) from the lock file
+
+[possible] L1 type_changed: @actions/github 8.0.1 declares dependency @octokit/plugin-rest-endpoint-methods '^17.0.0'; it keeps its own copy, 17.0.0, next to 18.0.0; types and instanceof checks do not cross the two copies
+  source: lock file package-lock.json:505
+  symbols: @actions/github
+  pr-checks/api-client.ts:4  import { type Api } from "@octokit/plugin-rest-endpoint-methods";  (this file also imports @actions/github at line 1, which uses @octokit/plugin-rest-endpoint-methods 17.0.0; a type-only import: the two copies' types may not match)
+  pr-checks/api-client.ts:7  export type ApiClient = Octokit & Api & { paginate: PaginateInterface };  (this file also imports @actions/github at line 1, which uses @octokit/plugin-rest-endpoint-methods 17.0.0; uses the type Api: the two copies' types may not match)
+  src/api-client.ts:5  import { type Api } from "@octokit/plugin-rest-endpoint-methods";  (this file also imports @actions/github at line 2, which uses @octokit/plugin-rest-endpoint-methods 17.0.0; a type-only import: the two copies' types may not match)
+  src/api-client.ts:131  export type ApiClient = Octokit & Api & { paginate: PaginateInterface };  (this file also imports @actions/github at line 2, which uses @octokit/plugin-rest-endpoint-methods 17.0.0; uses the type Api: the two copies' types may not match)
+
+[lockfile] 1 installed package(s) declare a range on @octokit/plugin-rest-endpoint-methods that 18.0.0 is outside:
+  @actions/github 8.0.1 declares dependency @octokit/plugin-rest-endpoint-methods '^17.0.0'; it keeps its own copy, 17.0.0, next to 18.0.0 (package-lock.json:505); see L1
+```
+
+All four lines are the source lines the maintainer's fix changed. That case
+was read to design the rule, so it is a worked example, not a score, and
+the test split is not re-scored.
+
+Measured on all 59 npm bumps of the dev split (11 impact, 48 clean; lock
+files and index only, no model, snapshots exported with `git archive`, run
+locally): 50 have a lock file and 10 show skew (9 clean, 1 impact). A first
+rule that raised "possible" wherever code imported both packages fired on 8
+of them, 7 clean; none was about what a fix changed. With the rule above
+(type-only imports and `instanceof` only) **no claim is raised on the
+split**, and one clean bump moves to "review" because an installed
+`@nestjs/common` declares `peer file-type ^20.4.1` against file-type 21.
+None of the 11 labelled fixes is a skew, so there is no recall gain to
+report here either. Finding the skew (reading and parsing the lock files)
+took at most 0.24 s per bump, for a pnpm lock file.
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -596,7 +653,8 @@ on a span.
   docs sites are listed, not read, and hold "review"),
   and npm entry-point changes (deep imports a new `exports` map hides,
   CommonJS builds that were dropped) are read from the published
-  package.json, but string-addressed APIs (REST routes, event names), files
+  package.json, and versions another dependency keeps behind are read from
+  the lock file, but string-addressed APIs (REST routes, event names), files
   removed from a package without an `exports` map, dependency changes the
   notes do not mention,
   and breaks in minor releases whose notes do not mention them are still not
@@ -637,6 +695,11 @@ on a span.
   been removed" does not say which API, and the earlier notice that does is
   outside the bump's range (the govbr_auth false alarms above).
 - Version ranges in titles such as `>=0.27,<0.29` resolve to the lower bound.
+- Version skew is claimed only where the code imports the bumped package
+  type-only or checks `instanceof` against it in a file that also imports
+  the package keeping the old copy; a type imported with a plain `import`,
+  or annotated in another file, is listed but not claimed. Bun lock files
+  are not read, and Python has no equivalent check.
 - On a CPU a bump takes minutes (about 12.5 on a GitHub runner with
   qwen2.5:7b); a GPU or a hosted model is much faster.
 
@@ -645,9 +708,11 @@ on a span.
 The [roadmap](docs/ROADMAP.md) has the list. The first three follow from the
 held-out misses: read deprecation history (and migration guides on docs
 sites; guides in the package's repository are read since 0.1.0), so claims
-name the API that changed; index string routes and event names as usages;
-and measure a hosted model on the same sample, to separate
-what the pipeline contributes from what a 7B model can read.
+name the API that changed; find files removed from packages without an
+`exports` map; and measure a hosted model on the same sample, to separate
+what the pipeline contributes from what a 7B model can read. Two of the five
+misses turned out to be other things on a second reading (a regression test,
+ADR 0008; version skew, now read from the lock file, ADR 0009).
 
 ## Development
 

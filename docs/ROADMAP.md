@@ -7,9 +7,10 @@ model side.
 
 The held-out results in the README set the order. upgrade-impact rarely
 raises a false alarm, but it called 5 of 10 sampled impact cases "no impact":
-the changes were to import paths, to APIs the code addresses by string, to a
-transitive dependency, or were not in the notes at all. Making "no impact"
-trustworthy comes first.
+on a second reading they were a regression test the bump commit added, a
+second copy of the package another dependency kept (version skew), a
+transitive dependency, and two breaks the notes never mention. Making "no
+impact" trustworthy comes first.
 
 ## Answers (recall on real breakage)
 
@@ -25,9 +26,21 @@ trustworthy comes first.
   of `pkg/lib/x` in a package with no map (or a folder mapping) resolves to
   any file, so a deleted file is not found. Listing the end version's
   tarball (only when the code has deep imports of it) would close that.
+- [x] **Version skew from the lock file.** A bump that another installed
+  package does not follow leaves two copies; read every npm lock format,
+  find ranges that accepted the old version and reject the new one, and
+  claim the files where the two copies meet.
+  *Done after 0.1.0 (ADR 0009). It is what the held-out octokit miss was,
+  not string-addressed routes. On the dev split it raised no claim and held
+  one clean bump at "review" for a peer range (README).*
+- [ ] **Version skew without a type-only import.** Types imported with a
+  plain `import { Api }` and values annotated in another file are listed,
+  not claimed. Telling type positions from value positions in the
+  tree-sitter index would let those count; `bun.lock` is not read yet.
 - [ ] **String-addressed APIs.** Index string literals passed to a package's
   calls (`octokit.request("GET /projects/{id}")`, event names, config keys)
-  so claims that name routes or keys can reach them.
+  so claims that name routes or keys can reach them. *No held-out miss
+  depends on this any more (the octokit case was version skew).*
 - [x] **Hold "no impact" when the notes are thin.** A major bump whose notes
   have no breaking-looking line, or that only bump a dependency ("updated
   workbox to 7"), should say "review: notes do not list breaking changes"
