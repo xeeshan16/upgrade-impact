@@ -748,7 +748,8 @@ Measured:
   vs [run 48309327863](https://github.com/xeeshan16/upgrade-impact/actions/runs/48309327863)
   on the previous commit): govbr_auth#53's `app` claim went from 30 possible
   and 6 model-cleared lines to 0 possible and 36 cleared by the notice, and
-  the bump from 5 model calls and 927 s to 3 calls and 319 s. It stays
+  the bump from 5 model calls (9,451 tokens in, 3,119 out, 927 s) to 3 calls
+  (5,127 in, 1,659 out; 319 s and 713 s on two runs, CPU runners vary). It stays
   "review" because the model read 0.28.1's SSL fix as a behaviour change
   naming no API. fastapi-pagination#1373's true positive
   (`AsyncClient(app=app)`) is unchanged: "possible", because the notice
@@ -762,7 +763,23 @@ Measured:
   commit on the 23 dev impact cases, with fresh fake replies and the same
   notes, gives identical metrics. The test split was not re-scored.
 
-Verified locally: ruff, ruff format, mypy strict (src and tests), 572 tests
-(24 new). CI green on all 8 jobs for `c93315d`
+Follow-up fix (`486c8d5`): with the `app` lines no longer using up the review
+budget, qwen2.5:3b reached "JSON request bodies use a compact representation"
+on govbr_auth and called two `response.json()` lines affected, with verified
+citations and `notes_api` "JSON", so a clean bump became "affected" (run
+48552860163). For a claim that names nothing, a prose word now confirms a line
+only through an argument it passes (`json=`); a function or method name must be
+written as code in the notes. ADR 0002 amendment, 3 tests (the `response.json()`
+case fails without the fix). On
+[run 48558128875](https://github.com/xeeshan16/upgrade-impact/actions/runs/48558128875)
+the JSON claim's two "affected" verdicts counted as unclear and the bump was
+"review" (0 possible, 36 cleared, 10 claims naming no API). That run's
+extraction gave 14 claims rather than 5, so it is not a controlled comparison.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), 575 tests
+(27 new). CI green on all 8 jobs for `c93315d`
 ([run 48551252447](https://github.com/xeeshan16/upgrade-impact/actions/runs/48551252447));
-the push of `e29c7f7` was superseded before its CI finished.
+`78cfc36` ([run 48555352941](https://github.com/xeeshan16/upgrade-impact/actions/runs/48555352941))
+and `486c8d5` ([run 48557321454](https://github.com/xeeshan16/upgrade-impact/actions/runs/48557321454));
+the push of `e29c7f7` was superseded before its CI finished, and the
+real-model run of the docs-only `78cfc36` was cancelled to free the runner.

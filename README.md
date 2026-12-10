@@ -75,16 +75,31 @@ to 0.28.1, merged with manifest changes only). Its 36 `app=` calls are all
 `ASGITransport(app=...)`, the replacement the notice names, so all 36 are cleared
 with the notice as the reason and no model call (ADR 0010). Before, with
 qwen2.5:7b, the review read 12 of them, cleared 6, and 30 stayed "possible"; the
-bump took 5 model calls and 927 s on a CPU runner. Now it takes 3 calls and
-319 s, and no `app` line is left to check by hand. It is still
+bump took 5 model calls (9,451 tokens in, 3,119 out). Now it takes 3 calls
+(5,127 in, 1,659 out), and no `app` line is left to check by hand. It is still
 "review", for another reason: the model read 0.28.1's "Fix SSL case where
 `verify=False` together with client side certificates" as a behaviour change
 naming no API.
 
-Both outputs are from the [`real-model` workflow](.github/workflows/real-model.yml)
-([run 48552860163](https://github.com/xeeshan16/upgrade-impact/actions/runs/48552860163),
-commit `c93315d`; the earlier numbers are from
-[run 48309327863](https://github.com/xeeshan16/upgrade-impact/actions/runs/48309327863)).
+Freeing that review budget exposed a weaker check. qwen2.5:3b also cleared
+all 36, but then had calls to spare for "JSON request bodies use a compact
+representation". It called two `response.json()` lines affected, with
+verified citations, and the clean bump became "affected". The word "JSON"
+names the `json=` argument of a request, not the response method that happens
+to share it. A word the notes use in prose now confirms a line only through
+an argument the line passes; a method has to be written as code in the notes
+(ADR 0002, amendment). On the next run the JSON claim's two "affected"
+verdicts counted as unclear and the bump was "review" again (qwen2.5:3b
+extracted 14 claims that time instead of 5, so the two runs are not a
+controlled comparison).
+
+The outputs are from the [`real-model` workflow](.github/workflows/real-model.yml):
+[run 48552860163](https://github.com/xeeshan16/upgrade-impact/actions/runs/48552860163)
+(commit `c93315d`, the sample above) and
+[run 48558128875](https://github.com/xeeshan16/upgrade-impact/actions/runs/48558128875)
+(`486c8d5`, with the JSON fix; same fastapi-pagination output). The earlier
+numbers are from
+[run 48309327863](https://github.com/xeeshan16/upgrade-impact/actions/runs/48309327863).
 These are two hand-picked PRs, not an evaluation; see
 [Evaluation](#evaluation) for the labelled dataset and baselines.
 
