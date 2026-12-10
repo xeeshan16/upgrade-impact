@@ -68,3 +68,16 @@ def test_summary_counts_cases_with_migration_guides() -> None:
     assert "- no_impact: read 0, linked but not read 1" in text
     quiet = {**summary, "guides": {"impact": {"cases_read": 0, "cases_unread": 0}}}
     assert "Migration guides" not in render_summary(quiet)
+
+
+def test_summary_counts_cases_with_deprecation_history() -> None:
+    summary = {
+        "cases_scored": 2, "repositories": 2, "impact_cases": 1, "no_impact_cases": 1,
+        "window": 2, "systems": {},
+        "history": {"impact": {"cases": 1, "lines": 2}, "no_impact": {"cases": 0, "lines": 0}},
+    }  # fmt: skip
+    text = render_summary(summary)
+    assert "Earlier deprecation notices read for removal lines" in text
+    assert "- impact: 1 case(s), 2 notice line(s)" in text
+    quiet = {**summary, "history": {"impact": {"cases": 0, "lines": 0}}}
+    assert "Earlier deprecation notices" not in render_summary(quiet)

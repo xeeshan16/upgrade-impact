@@ -66,6 +66,7 @@ class CaseRecord:
     notes_lines: int = 0
     guides_read: int = 0
     guides_unread: int = 0
+    history_lines: int = 0
     error: str | None = None
 
 
@@ -101,6 +102,14 @@ class EvalResult:
                     "cases_unread": sum(
                         r.guides_unread > 0 for r in scored if r.case.label == label
                     ),
+                }
+                for label in (Label.IMPACT, Label.NO_IMPACT)
+            },
+            # Earlier deprecation notices found for removal lines that refer back to one.
+            "history": {
+                label.value: {
+                    "cases": sum(r.history_lines > 0 for r in scored if r.case.label == label),
+                    "lines": sum(r.history_lines for r in scored if r.case.label == label),
                 }
                 for label in (Label.IMPACT, Label.NO_IMPACT)
             },
@@ -172,6 +181,7 @@ class EvalResult:
                 "notes_lines": r.notes_lines,
                 "guides_read": r.guides_read,
                 "guides_unread": r.guides_unread,
+                "history_lines": r.history_lines,
                 "error": r.error,
                 "systems": {},
             }
@@ -220,6 +230,7 @@ def run_eval(
         record.notes_lines = len(notes.lines)
         record.guides_read = sum(s.source == "migration-guide" for s in notes.sections)
         record.guides_unread = len(notes.unread_guides)
+        record.history_lines = len(notes.history)
         ctx = CaseContext(case=case, root=root, notes=notes, usages=package_usages(root, case.bump))
         for system in systems:
             try:

@@ -119,6 +119,17 @@ def _guide_lines(guides: dict[str, dict[str, int]] | None) -> list[str]:
     return out
 
 
+def _history_lines(history: dict[str, dict[str, int]] | None) -> list[str]:
+    if not history or not any(counts.get("cases") for counts in history.values()):
+        return []
+    out = ["", "Earlier deprecation notices read for removal lines that refer back to one:", ""]
+    out.extend(
+        f"- {label}: {counts.get('cases', 0)} case(s), {counts.get('lines', 0)} notice line(s)"
+        for label, counts in history.items()
+    )
+    return out
+
+
 def render_summary(summary: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> str:
     out = [
         "# upgrade-impact eval",
@@ -161,6 +172,7 @@ def render_summary(summary: dict[str, Any], rows: list[dict[str, Any]] | None = 
         )
     out += _verdict_lines(summary)
     out += _guide_lines(summary.get("guides"))
+    out += _history_lines(summary.get("history"))
     if rows and len(rows) <= MAX_CASE_ROWS:
         out += _case_table(rows)
     if summary.get("case_errors"):
