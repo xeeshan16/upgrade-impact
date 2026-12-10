@@ -192,11 +192,21 @@ def _decision(match: Match) -> str | None:
     return f"model: {decision.verdict.value}{where}: {decision.reason}"
 
 
+def _cleared_why(match: Match) -> str:
+    """Why a candidate was cleared: the model's verdict, or the deprecation notice
+    that names the API it calls as the replacement."""
+    return _decision(match) or match.reason
+
+
 def _text_result(result: ClaimResult, bump: BumpReport) -> list[str]:
     claim = result.claim
     out = ["", f"[{result.status.value}] {claim.id} {claim.kind.value}: {claim.summary}"]
     out.extend(
         f'  notes N{n} ({version}): "{quote}"{note}' for n, quote, version, note in _quote(result)
+    )
+    out.extend(
+        f'  earlier N{h.n} ({h.version}, deprecation notice): "{h.text.strip()}"'
+        for h in result.history
     )
     if _from_manifest(result):
         out.append(f"  source: {_source_text(result, bump)}")
@@ -218,8 +228,7 @@ def _text_result(result: ClaimResult, bump: BumpReport) -> list[str]:
     for match in result.cleared[:MAX_MATCHES_SHOWN]:
         usage = match.usage
         out.append(f"  cleared {usage.path}:{usage.line}  {usage.snippet}")
-        if decision := _decision(match):
-            out.append(f"      {decision}")
+        out.append(f"      {_cleared_why(match)}")
     if len(result.cleared) > MAX_MATCHES_SHOWN:
         out.append(f"  ... and {len(result.cleared) - MAX_MATCHES_SHOWN} more cleared")
     return out
@@ -462,7 +471,15 @@ def _markdown_bumps(report: Report) -> list[str]:
             out.append("|---|---|---|---|")
             for result in bump_report.results:
                 claim = result.claim
-                cites = "<br>".join(f"N{line}: “{quote}”" for line, quote, _, _ in _quote(result))
+                cites = "<br>".join(
+                    [
+                        *(f"N{line}: “{quote}”" for line, quote, _, _ in _quote(result)),
+                        *(
+                            f"earlier N{h.n} ({h.version}): “{h.text.strip()}”"
+                            for h in result.history
+                        ),
+                    ]
+                )
                 if _from_manifest(result):
                     cites = _source_text(result, bump_report)
                 code = (
@@ -476,7 +493,7 @@ def _markdown_bumps(report: Report) -> list[str]:
                                 for m in result.matches[:MAX_MATCHES_SHOWN]
                             ),
                             *(
-                                f"cleared `{m.usage.path}:{m.usage.line}` — {_decision(m)}"
+                                f"cleared `{m.usage.path}:{m.usage.line}` — {_cleared_why(m)}"
                                 for m in result.cleared[:MAX_MATCHES_SHOWN]
                             ),
                         ]

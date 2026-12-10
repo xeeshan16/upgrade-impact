@@ -74,7 +74,7 @@ jobs:
           # One cache per dataset and notes-collector version (NOTES_CACHE_VERSION in
           # eval/runner.py): the release notes fetched on the first run are reused, so
           # later runs score the same notes.
-          key: eval-notes-v3-${{ hashFiles('data/cases.jsonl') }}
+          key: eval-notes-v4-${{ hashFiles('data/cases.jsonl') }}
       - name: deterministic systems and the fake provider on the dev split
         env:
           # Release notes come from the GitHub Releases API (and CHANGELOG files).

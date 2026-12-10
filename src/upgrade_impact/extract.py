@@ -167,13 +167,14 @@ _QUOTE_PREFIX = re.compile(r"^\s*(?:N\d+\s*[:.)-]\s*)?(?:[-*•]\s+)?")
 NEARBY_LINES = 2
 
 
-def _quote_on_line(notes: ReleaseNotes, line: int, wanted: str) -> bool:
-    target = notes.line(line)
+def _quote_on_line(notes: ReleaseNotes, line: int, wanted: str, history: bool) -> bool:
+    lookup = notes.any_line if history else notes.line
+    target = lookup(line)
     if target is None:
         return False
     if wanted in normalise(target.text):
         return True
-    following = notes.line(line + 1)
+    following = lookup(line + 1)
     if following is None or following.version != target.version:
         return False
     if wanted in normalise(following.text):
@@ -181,15 +182,19 @@ def _quote_on_line(notes: ReleaseNotes, line: int, wanted: str) -> bool:
     return wanted in normalise(f"{target.text} {following.text}")
 
 
-def locate_quote(notes: ReleaseNotes, line: int, quote: str) -> int | None:
+def locate_quote(
+    notes: ReleaseNotes, line: int, quote: str, *, history: bool = False
+) -> int | None:
     """The note line that holds ``quote``: the cited line, else the nearest within
     ``NEARBY_LINES``. ``None`` when the quote is not there (or too short to prove anything).
+    ``history`` also searches the earlier deprecation notices (the review step shows
+    them; extraction never does, so its claims cannot cite them).
     """
     wanted = normalise(_QUOTE_PREFIX.sub("", quote))
     if len(wanted) < 4:
         return None
     for offset in (0, *(d for k in range(1, NEARBY_LINES + 1) for d in (-k, k))):
-        if _quote_on_line(notes, line + offset, wanted):
+        if _quote_on_line(notes, line + offset, wanted, history):
             return line + offset
     return None
 

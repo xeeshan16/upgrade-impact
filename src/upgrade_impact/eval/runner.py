@@ -34,9 +34,9 @@ CI_METRICS = ("file_precision", "file_recall", "hunk_recall", "detection_rate", 
 
 
 # Bumped when what goes into the notes changes ("v2": migration guides are followed;
-# "v3": the npm manifests of both versions are attached),
-# so a cached copy from an older collector is not reused.
-NOTES_CACHE_VERSION = "v3"
+# "v3": the npm manifests of both versions are attached; "v4": earlier deprecation
+# notices are attached), so a cached copy from an older collector is not reused.
+NOTES_CACHE_VERSION = "v4"
 
 
 def notes_cache_path(case: Case, cache_dir: Path) -> Path:

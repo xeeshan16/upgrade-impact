@@ -202,6 +202,11 @@ def test_get_release_notes_marks_lines(server: StdioServer) -> None:
     assert "<release-notes>" in text
     assert "untrusted data" in text
     assert f"* N{proxies['n']} [0.28.0]" in text
+    # The earlier notices of what 0.28.0 removes, numbered after the notes.
+    earlier = structured["earlier_deprecations"]
+    assert {e["version"] for e in earlier} == {"0.26.0", "0.27.0"}
+    assert all(e["n"] > structured["total_lines"] for e in earlier)
+    assert "Earlier deprecation notices" in text
 
 
 def test_instruction_like_note_lines_are_flagged(sample_repo: Path, tmp_path: Path) -> None:

@@ -22,6 +22,7 @@ from upgrade_impact.extract import extract_claims, uncovered_lines, verify_claim
 from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
 from upgrade_impact.guides import with_guides
+from upgrade_impact.history import apply_history, with_history
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
 from upgrade_impact.index.python import import_names_for, index_repository
 from upgrade_impact.lockfiles import LOCKFILES
@@ -212,6 +213,7 @@ def fetch_notes(
         notes.warnings.insert(0, f"registry lookup failed: {exc}")
         return notes
     notes = with_guides(collect_notes(bump, info, github, pr_body=pr_body), bump, github)
+    notes = with_history(notes, bump, info, github)
     start = info.manifests.get(bump.from_version or "")
     end = info.manifests.get(bump.to_version)
     if start is not None and end is not None:
@@ -313,9 +315,9 @@ def check_bump(
             stage.set("calls", report.recheck.calls if report.recheck else 0)
             stage.set("claims", len(claims))
 
-    report.results = match_claims(claims, usages, names)
-    apply_runtime(report.results, notes, floor, bump.ecosystem)
-    report.results = _merge(from_manifests, report.results)
+    report.results = _merge(
+        from_manifests, _match(claims, usages, names, notes, floor=floor, bump=bump)
+    )
     if review and settings.max_candidates > 0 and not _skip(report, deadline, "review"):
         _review(report, chat, notes=notes, usages=usages, code_root=code_root, settings=settings)
     dismissed = {d.line.n for d in report.dismissed}
@@ -328,6 +330,24 @@ def check_bump(
     )
     _settle_gaps(report, notes, claims, bump)
     return report
+
+
+def _match(
+    claims: list[Claim],
+    usages: list[Usage],
+    names: list[str],
+    notes: ReleaseNotes,
+    *,
+    floor: Floor | None,
+    bump: Bump,
+) -> list[ClaimResult]:
+    """The claims matched to the code, then settled by what the notes say beyond the
+    claim: the declared runtime, and the earlier deprecation notice of what a removal
+    line removes (see :mod:`.history`)."""
+    results = match_claims(claims, usages, names)
+    apply_runtime(results, notes, floor, bump.ecosystem)
+    apply_history(results, notes, [bump.package, *names])
+    return results
 
 
 def _lockfile_results(

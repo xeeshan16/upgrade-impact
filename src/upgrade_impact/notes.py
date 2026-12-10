@@ -194,15 +194,17 @@ def _key(version: str) -> str:
     return Ver(version).raw.lstrip("v")
 
 
-def _release_sections(bump: Bump, releases: list[dict[str, object]]) -> dict[str, NotesSection]:
+def _release_sections(
+    package: str, releases: list[dict[str, object]], start: str | None, end: str
+) -> dict[str, NotesSection]:
     found: dict[str, NotesSection] = {}
     for release in releases:
         if release.get("draft"):
             continue
-        version = tag_version(str(release.get("tag_name") or ""), bump.package)
+        version = tag_version(str(release.get("tag_name") or ""), package)
         if version is None:
-            version = tag_version(str(release.get("name") or ""), bump.package)
-        if version is None or not in_range(version, bump.from_version, bump.to_version):
+            version = tag_version(str(release.get("name") or ""), package)
+        if version is None or not in_range(version, start, end):
             continue
         lines = clean_lines(str(release.get("body") or ""))
         if is_trivial(lines):
@@ -221,16 +223,18 @@ def _release_sections(bump: Bump, releases: list[dict[str, object]]) -> dict[str
 
 
 def _changelog_fill(
-    bump: Bump,
     info: PackageInfo,
     github: GitHubClient,
     by_version: dict[str, NotesSection],
     warnings: list[str],
+    *,
+    start: str | None,
+    end: str,
 ) -> None:
-    """Add CHANGELOG sections for versions the releases did not cover."""
+    """Add CHANGELOG sections for versions in ``(start, end]`` the releases did not cover."""
     assert info.repository is not None
     owner, name = info.repository
-    wanted = [v for v in info.versions if in_range(v, bump.from_version, bump.to_version)]
+    wanted = [v for v in info.versions if in_range(v, start, end)]
     if by_version and all(_key(v) in by_version for v in wanted):
         return
     for path in _changelog_candidates(info):
@@ -239,7 +243,7 @@ def _changelog_fill(
         except GitHubError as exc:
             warnings.append(f"could not read {path}: {exc}")
             continue
-        found = changelog_sections(text or "", bump.from_version, bump.to_version)
+        found = changelog_sections(text or "", start, end)
         if not found:
             continue
         url = f"https://github.com/{owner}/{name}/blob/HEAD/{path}"
@@ -289,10 +293,14 @@ def collect_notes(
     by_version: dict[str, NotesSection] = {}
     if info is not None and repo is not None:
         try:
-            by_version = _release_sections(bump, github.releases(*repo))
+            by_version = _release_sections(
+                bump.package, github.releases(*repo), bump.from_version, bump.to_version
+            )
         except GitHubError as exc:
             warnings.append(f"could not list GitHub releases of {repo[0]}/{repo[1]}: {exc}")
-        _changelog_fill(bump, info, github, by_version, warnings)
+        _changelog_fill(
+            info, github, by_version, warnings, start=bump.from_version, end=bump.to_version
+        )
     else:
         warnings.append(f"no GitHub repository is listed for {bump.package} in its registry")
 
@@ -314,6 +322,47 @@ def collect_notes(
         repository=f"{repo[0]}/{repo[1]}" if repo else None,
         warnings=warnings,
     )
+
+
+# How many versions before the bump an earlier deprecation notice is looked for in.
+MAX_EARLIER_VERSIONS = 30
+
+
+def earlier_sections(
+    bump: Bump,
+    info: PackageInfo,
+    github: GitHubClient,
+    warnings: list[str],
+    *,
+    max_versions: int = MAX_EARLIER_VERSIONS,
+) -> list[NotesSection]:
+    """The notes of the ``max_versions`` releases up to and including the bump's
+    starting version (oldest first), from the same sources as :func:`collect_notes`.
+
+    These are outside the bump: the code already runs on them. They are read only
+    for what they say about a later removal (see :mod:`.history`)."""
+    if bump.from_version is None or info.repository is None:
+        return []
+    top = Ver(bump.from_version)
+    if not top.valid:
+        return []
+    older = sorted(
+        {v for raw in info.versions if (v := Ver(raw)).valid and not v.is_prerelease and v <= top}
+    )
+    if not older:
+        return []
+    # (start, from_version]: the last ``max_versions`` releases, the starting one included.
+    start = older[-max_versions - 1].raw if len(older) > max_versions else "0"
+    owner, name = info.repository
+    by_version: dict[str, NotesSection] = {}
+    try:
+        by_version = _release_sections(
+            bump.package, github.releases(owner, name), start, bump.from_version
+        )
+    except GitHubError as exc:
+        warnings.append(f"could not list GitHub releases of {owner}/{name}: {exc}")
+    _changelog_fill(info, github, by_version, warnings, start=start, end=bump.from_version)
+    return sorted(by_version.values(), key=lambda s: Ver(s.version))
 
 
 def chunk_notes(notes: ReleaseNotes, budget_tokens: int) -> list[list[int]]:

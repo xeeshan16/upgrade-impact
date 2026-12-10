@@ -43,11 +43,26 @@ class NoteLine(BaseModel):
     version: str
 
 
+class HistoryLine(NoteLine):
+    """A line from the notes of a version *before* the bump: the deprecation notice
+    behind an in-range "the deprecated X has now been removed". Numbered after the
+    bump's own note lines, so a model can cite it, but never read as a change the
+    bump makes."""
+
+    names: list[str] = Field(
+        default_factory=list, description="The removed names (from the in-range line) it mentions."
+    )
+    url: str | None = None
+
+
 class NotesSection(BaseModel):
     """Release notes for one version, from one source."""
 
     version: str
-    source: str = Field(description="github-release, changelog, pr-body or migration-guide")
+    source: str = Field(
+        description="github-release, changelog, pr-body, migration-guide or "
+        "deprecation-history (an earlier version's notice, outside the bump's range)"
+    )
     url: str | None = None
     lines: list[str]
 
@@ -82,6 +97,12 @@ class ReleaseNotes(BaseModel):
         description="npm only: the published package.json entry points of the start "
         "and end versions, from the registry (empty when either is unavailable).",
     )
+    history: list[HistoryLine] = Field(
+        default_factory=list,
+        description="Deprecation notices from versions before the bump that name what an "
+        "in-range removal line removes, numbered after ``lines``. Shown to the review "
+        "step and citable there; never extracted as claims or counted as unclaimed.",
+    )
 
     @classmethod
     def from_sections(
@@ -108,6 +129,21 @@ class ReleaseNotes(BaseModel):
         if 1 <= n <= len(self.lines):
             return self.lines[n - 1]
         return None
+
+    def any_line(self, n: int) -> NoteLine | None:
+        """A line of the bump's notes or of the deprecation history."""
+        if found := self.line(n):
+            return found
+        index = n - len(self.lines) - 1
+        if 0 <= index < len(self.history):
+            return self.history[index]
+        return None
+
+    def with_history(self, history: list[HistoryLine]) -> ReleaseNotes:
+        """A copy whose history is ``history``, renumbered after this copy's lines."""
+        start = len(self.lines) + 1
+        numbered = [h.model_copy(update={"n": start + i}) for i, h in enumerate(history)]
+        return self.model_copy(update={"history": numbered})
 
     @property
     def versions(self) -> list[str]:
@@ -283,6 +319,11 @@ class ClaimResult(BaseModel):
         description="Candidates the model judged not affected, with verified citations.",
     )
     runtime: RuntimeCheck | None = None
+    history: list[HistoryLine] = Field(
+        default_factory=list,
+        description="The earlier deprecation notice(s) of what this claim's note line "
+        "says was removed: what it belonged to and what replaced it.",
+    )
 
 
 class TokenUsage(BaseModel):

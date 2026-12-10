@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Deprecation history: when a release note in the bump removes something it
+  says was deprecated before ("the deprecated `app` argument has now been
+  removed"), the notes of the 30 releases up to the starting version are
+  searched for the notice that deprecated it. The notice is attached to the
+  claim (`history` in JSON, an `earlier N…` line in text and Markdown,
+  `earlier_deprecations` in the MCP `get_release_notes` tool), shown to the
+  review step as citable context, and used deterministically for claims
+  that name only a parameter: calls to the replacement it names are cleared,
+  and calls passing the parameter to the API it names as deprecated become
+  direct. Never extracted as claims. The eval notes cache is now `v4`.
+  ADR 0010.
 - npm bumps are checked against the project's lock files
   (`package-lock.json` / `npm-shrinkwrap.json` v1 to v3, `yarn.lock` for
   Yarn 1 and 2+, `pnpm-lock.yaml` 5.x to 9.x) for version skew: installed

@@ -415,6 +415,11 @@ class Toolbox:
             body.append(f"{mark} N{line.n} [{line.version}] {_clip(line.text, 500)}")
         if len(notes.lines) > max_lines:
             body.append(f"… {len(notes.lines) - max_lines} more lines; raise max_lines.")
+        if notes.history:
+            body.append("Earlier deprecation notices (versions before the bump, for context):")
+            body.extend(
+                f"  N{h.n} [{h.version}, earlier] {_clip(h.text, 500)}" for h in notes.history
+            )
         text = "\n".join(head) + "\n\n<release-notes>\n" + "\n".join(body) + "\n</release-notes>"
         return ToolResult(
             text=_cap(text),
@@ -437,6 +442,16 @@ class Toolbox:
                     for line in notes.lines[:max_lines]
                 ],
                 "total_lines": len(notes.lines),
+                "earlier_deprecations": [
+                    {
+                        "n": h.n,
+                        "version": h.version,
+                        "text": _clip(h.text, 500),
+                        "names": h.names,
+                        "url": h.url,
+                    }
+                    for h in notes.history
+                ],
                 "warnings": notes.warnings,
             },
         )

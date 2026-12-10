@@ -42,6 +42,7 @@ from upgrade_impact.extract import (
     line_number,
     locate_quote,
 )
+from upgrade_impact.history import linked_history
 from upgrade_impact.models import (
     Adjudication,
     Bump,
@@ -49,6 +50,7 @@ from upgrade_impact.models import (
     ClaimKind,
     ClaimResult,
     ClaimStatus,
+    HistoryLine,
     Match,
     MatchStrength,
     ModelRun,
@@ -183,7 +185,8 @@ class SourceFiles:
 
 
 def note_context(notes: ReleaseNotes, claim: Claim) -> list[int]:
-    """The claim's verified note lines and their neighbours in the same version."""
+    """The claim's verified note lines and their neighbours in the same version, then
+    the earlier deprecation notices about what it removes (:mod:`.history`)."""
     shown: set[int] = set()
     for ev in claim.evidence:
         if not ev.verified:
@@ -195,7 +198,9 @@ def note_context(notes: ReleaseNotes, claim: Claim) -> list[int]:
             line = notes.line(n)
             if line is not None and line.version == cited.version and line.text.strip():
                 shown.add(n)
-    return sorted(shown)
+    if not shown:
+        return []
+    return [*sorted(shown), *(h.n for h in linked_history(notes, claim))]
 
 
 def build_prompt(
@@ -205,8 +210,9 @@ def build_prompt(
     note_lines: Sequence[int],
     candidates: Sequence[Candidate],
 ) -> str:
+    shown = [line for n in note_lines if (line := notes.any_line(n)) is not None]
     nonce = fence_nonce(
-        *(notes.lines[n - 1].text for n in note_lines),
+        *(line.text for line in shown),
         *(text for c in candidates for _, text in c.window),
     )
     names = ", ".join([*claim.symbols, *(f"{p}=" for p in claim.parameters)]) or "none named"
@@ -218,8 +224,21 @@ def build_prompt(
         "",
         f"<<<NOTES {nonce}>>>",
     ]
-    out.extend(f"N{n}: {notes.lines[n - 1].text}" for n in note_lines)
+    earlier = [line for line in shown if isinstance(line, HistoryLine)]
+    out.extend(
+        f"N{line.n} (earlier release {line.version}): {line.text}"
+        if isinstance(line, HistoryLine)
+        else f"N{line.n}: {line.text}"
+        for line in shown
+    )
     out.append(f"<<<END NOTES {nonce}>>>")
+    if earlier:
+        out.append(
+            "Lines marked 'earlier release' are the deprecation notice from a version "
+            "before this upgrade, about what the change removes: they say which API it "
+            "belonged to or what replaces it. A call to the replacement they name is not "
+            "affected. They may be cited like the other note lines."
+        )
     out.append("")
     out.append(f"{ADJUDICATE_MARKER} ({len(candidates)} candidate(s)):")
     for candidate in candidates:
@@ -311,9 +330,11 @@ def to_adjudication(
         if code_line is not None
         else None
     )
-    found_note = locate_quote(notes, note_line, note_quote) if note_line is not None else None
+    found_note = (
+        locate_quote(notes, note_line, note_quote, history=True) if note_line is not None else None
+    )
     notes_api = str(raw.get("notes_api") or "").strip()[:200]
-    shown = "\n".join(notes.lines[n - 1].text for n in note_lines)
+    shown = "\n".join(line.text for n in note_lines if (line := notes.any_line(n)) is not None)
     try:
         return Adjudication(
             verdict=Verdict(verdict_text),
