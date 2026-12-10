@@ -28,13 +28,15 @@ upgrade-impact: httpx 0.27.2 -> 0.28.0 (pypi)
 release notes: 0.28.0 from github-release (17 lines)
 code: 2 usage(s) of httpx in 1 file(s); 100 Python file(s) scanned
 REVIEW: possible impact; read the matched lines
+why review: 1 claim(s) with possible matches
 4 breaking change(s): 0 affected, 1 possible, 0 need review, 3 not used by your code
 
 [possible] C4 removed: The `app` argument has been removed.
   notes N11 (0.28.0): "* The deprecated `app` argument has now been removed."
+  earlier N18 (0.27.0, deprecation notice): "* The `app=...` shortcut has been deprecated. Use the explicit style of `transport=httpx.WSGITransport()` or `transport=httpx.ASGITransport()` instead."
   symbols: app=
   tests/conftest.py:271  async with LifespanManager(app), AsyncClient(app=app, base_url="http://testserver", timeout=60) as c:  (passes app to httpx.AsyncClient; the notes do not say which API lost it)
-      model said affected, but the notes do not tie the change to the API this line calls (it named 'app'), so it counts as unclear: The code passes the `app` argument to `httpx.AsyncClient`, which aligns with the removed `app` argument in the notes.
+      model said affected, but the notes do not name what this line uses (it named 'httpx.AsyncClient'), so it counts as unclear: The code directly passes the `app` argument to `httpx.AsyncClient`, which is the API that lost the `app` argument according to the notes.
 
 [not_found] C1 deprecated: The `verify` argument as a string is deprecated and will raise warnings.
   notes N6 (0.28.0): "* The `verify` argument as a string argument is now deprecated and will raise warnings."
@@ -46,11 +48,13 @@ REVIEW: possible impact; read the matched lines
 
 [not_found] C3 removed: The `proxies` argument has been removed.
   notes N10 (0.28.0): "* The deprecated `proxies` argument has now been removed."
+  earlier N19 (0.26.0, deprecation notice): "* The `proxy` argument was added. You should use the `proxy` argument instead of the deprecated `proxies`, or use `mounts=` for more complex configurations. (#2879)"
+  earlier N20 (0.26.0, deprecation notice): "* The `proxies` argument is now deprecated. It will still continue to work, but it will be removed in the future. (#2879)"
   symbols: proxies=
 
-model: ollama qwen2.5:7b, 1 call(s), 884 in / 319 out tokens, 135.9 s
-code review: ollama qwen2.5:7b, 1 call(s), 744 in / 137 out tokens, 81.2 s
-warning: C4: 1 'affected' verdict(s) named no API from the notes for a parameter-only change and count as unclear
+model: ollama qwen2.5:7b, 1 call(s), 884 in / 319 out tokens, 61.3 s
+code review: ollama qwen2.5:7b, 1 call(s), 851 in / 140 out tokens, 36.4 s
+warning: C4: 1 'affected' verdict(s) did not name, from the notes, the API the line uses, and count as unclear
 
 note: analysed uriyyo/fastapi-pagination at e14c865aebed (downloaded source files)
 ```
@@ -58,21 +62,30 @@ note: analysed uriyyo/fastapi-pagination at e14c865aebed (downloaded source file
 `tests/conftest.py:271` is the line the maintainer changed. Every claim quotes the
 release-note line it comes from, and the quotes were checked against the notes.
 The `proxies`, `verify` and `cert` changes are "not used": no call passes those
-arguments. The `app` line stays "possible": the review step read it and said
-"affected", but httpx's notes never say which API lost `app` (httpx also has
-`ASGITransport(app=...)`, the replacement), so the verdict is not accepted.
+arguments. The `app` line stays "possible": 0.28.0 says only that "the deprecated
+`app` argument" was removed, so the tool reads the notice that deprecated it
+(`earlier N18`, from 0.27.0, outside the bump's range). That notice names the
+replacement, `ASGITransport`, but not the API that lost `app`. The review step
+named `httpx.AsyncClient`, which is right, but neither note says so, and a
+verdict on a parameter-only change only counts when the notes name the API the
+line calls. So it stays a question for you rather than a guess.
 
-That rule is there because of the second demo PR, `cereja-project/govbr_auth#53`
-(httpx 0.27 to 0.28.1, merged with manifest changes only). Its 36 "possible" `app`
-matches are all `ASGITransport(app=...)` calls, i.e. false alarms. Before the rule,
-qwen2.5:7b called six of the twelve it read "affected"; with it, all twelve stay
-"possible" and none is promoted. The review needs more context than these notes
-give to clear them (the 0.27.0 deprecation notice that names the replacement), which
-is still open (see [Limitations](#limitations)).
+The notice settles the second demo PR, `cereja-project/govbr_auth#53` (httpx 0.27
+to 0.28.1, merged with manifest changes only). Its 36 `app=` calls are all
+`ASGITransport(app=...)`, the replacement the notice names, so all 36 are cleared
+with the notice as the reason and no model call (ADR 0010). Before, with
+qwen2.5:7b, the review read 12 of them, cleared 6, and 30 stayed "possible"; the
+bump took 5 model calls and 927 s on a CPU runner. Now it takes 3 calls and
+319 s, and no `app` line is left to check by hand. It is still
+"review", for another reason: the model read 0.28.1's "Fix SSL case where
+`verify=False` together with client side certificates" as a behaviour change
+naming no API.
 
 Both outputs are from the [`real-model` workflow](.github/workflows/real-model.yml)
-([run 45027489304](https://github.com/xeeshan16/upgrade-impact/actions/runs/45027489304),
-commit `5501a54`). These are two hand-picked PRs, not an evaluation; see
+([run 48552860163](https://github.com/xeeshan16/upgrade-impact/actions/runs/48552860163),
+commit `c93315d`; the earlier numbers are from
+[run 48309327863](https://github.com/xeeshan16/upgrade-impact/actions/runs/48309327863)).
+These are two hand-picked PRs, not an evaluation; see
 [Evaluation](#evaluation) for the labelled dataset and baselines.
 
 ## Quick start (5 minutes)
@@ -215,7 +228,13 @@ flowchart LR
    when it lives in the package's own GitHub repository, and its lines become
    notes like any other. A guide hosted elsewhere is not fetched; it is listed
    and keeps the bump at "review". See
-   [ADR 0006](docs/adr/0006-following-migration-guides.md).
+   [ADR 0006](docs/adr/0006-following-migration-guides.md). A line that
+   removes something it says was deprecated ("the deprecated `app` argument
+   has now been removed") sends the tool to the 30 releases before the bump
+   for the notice that deprecated it. Those lines are kept apart from the
+   notes: they are never claims, but they are shown under the claim, given to
+   the review step, and they clear calls to the replacement they name. See
+   [ADR 0010](docs/adr/0010-deprecation-history.md).
 3. **Claims.** The notes go to the model as numbered lines between fence
    markers derived from their content, with a JSON schema. Each claim must quote the line it comes
    from. Quotes that aren't on the cited line drop the claim; symbols the notes
@@ -691,9 +710,12 @@ on a span.
   change to something your code uses without naming it can get through. The
   runtime check reads only the root manifest (not `.nvmrc`, CI matrices or
   workspace packages).
-- Deprecation history is not used yet: "the deprecated `app` argument has now
-  been removed" does not say which API, and the earlier notice that does is
-  outside the bump's range (the govbr_auth false alarms above).
+- Deprecation history is read only for removal lines that say what they remove
+  was deprecated and name it in backticks, from the 30 releases before the bump.
+  Which side of a notice is the replacement is decided lexically ("use",
+  "in favour of", "replaced by", "instead of"); a notice that names neither the
+  replacement nor the API that lost a parameter (httpx's own `app` notice names
+  only the replacement) leaves the other calls "possible".
 - Version ranges in titles such as `>=0.27,<0.29` resolve to the lower bound.
 - Version skew is claimed only where the code imports the bumped package
   type-only or checks `instanceof` against it in a file that also imports
@@ -706,9 +728,10 @@ on a span.
 ## What I'd do next
 
 The [roadmap](docs/ROADMAP.md) has the list. The first three follow from the
-held-out misses: read deprecation history (and migration guides on docs
-sites; guides in the package's repository are read since 0.1.0), so claims
-name the API that changed; find files removed from packages without an
+held-out misses: read migration guides on docs sites (guides in the
+package's repository are read since 0.1.0, and deprecation notices from
+earlier releases since ADR 0010), so claims name the API that changed; find
+files removed from packages without an
 `exports` map; and measure a hosted model on the same sample, to separate
 what the pipeline contributes from what a 7B model can read. Two of the five
 misses turned out to be other things on a second reading (a regression test,

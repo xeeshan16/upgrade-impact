@@ -17,8 +17,8 @@ All notable changes to this project are documented here. The format follows
   review step as citable context, and used deterministically for claims
   that name only a parameter: calls to the replacement it names are cleared,
   and calls passing the parameter to the API it names as deprecated become
-  direct. Never extracted as claims. The eval notes cache is now `v4`.
-  ADR 0010.
+  direct. Never extracted as claims. The eval notes cache is now `v4`, and
+  the eval report counts the cases where a notice was read. ADR 0010.
 - npm bumps are checked against the project's lock files
   (`package-lock.json` / `npm-shrinkwrap.json` v1 to v3, `yarn.lock` for
   Yarn 1 and 2+, `pnpm-lock.yaml` 5.x to 9.x) for version skew: installed

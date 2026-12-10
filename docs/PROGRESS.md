@@ -707,3 +707,62 @@ run's real output.
 
 Verified locally: ruff, ruff format, mypy strict (src and tests), 548 tests
 (72 new).
+
+## Maintenance — 2026-12-10: deprecation history
+
+Why: CI was green on main in all three finished repositories. The README's
+own Limitations and "What I'd do next" listed deprecation history first, and
+it is behind both demo PRs: httpx 0.28.0 says only "the deprecated `app`
+argument has now been removed", so every `app=` call was "possible",
+including all 36 `ASGITransport(app=...)` calls in govbr_auth#53 (a clean
+bump). The notice that names the replacement is in 0.27.0, outside the range.
+
+Built:
+
+- `history.py` (`e29c7f7`): a note line that says what it removes was
+  deprecated, naming it in backticks, triggers a lookup in the notes of the
+  30 releases up to the starting version (`notes.earlier_sections`, same
+  sources as the bump's notes). Lines that say "deprecat…" and name the same
+  thing in code are kept, newest first, 3 per name and 12 in all, never a
+  line the injection guard flags. They live in `ReleaseNotes.history`,
+  numbered after the notes: never extracted, never unclaimed, not reachable
+  by extraction's quote check.
+- For parameter-only claims, a notice is split into the deprecated subject and
+  the replacement (lexical: "use", "in favour of", "replaced by", "instead
+  of"). Calls to a replacement API are cleared with the notice as the reason;
+  calls that pass the parameter to the subject API become direct (forwarded
+  `**kwargs` stay possible); an API on both sides is never a replacement
+  (`Limits(max_keepalive=)` → `Limits(max_keepalive_connections=)`).
+- The review prompt shows the linked notice after the claim's lines, marked
+  "earlier release", with one sentence on replacements; verdicts may cite it.
+  Prompts without history are unchanged, so cached replies stay valid.
+- Output: `history` per claim result (JSON), `earlier N…` lines and the reason
+  for each deterministic clear in text and Markdown, `earlier_deprecations`
+  in MCP `get_release_notes`. ADR 0010.
+- `c93315d`: the eval report counts the cases where a notice was read.
+
+Measured:
+
+- Real model (qwen2.5:7b on Ollama, CPU runner,
+  [run 48552860163](https://github.com/xeeshan16/upgrade-impact/actions/runs/48552860163)
+  vs [run 48309327863](https://github.com/xeeshan16/upgrade-impact/actions/runs/48309327863)
+  on the previous commit): govbr_auth#53's `app` claim went from 30 possible
+  and 6 model-cleared lines to 0 possible and 36 cleared by the notice, and
+  the bump from 5 model calls and 927 s to 3 calls and 319 s. It stays
+  "review" because the model read 0.28.1's SSL fix as a behaviour change
+  naming no API. fastapi-pagination#1373's true positive
+  (`AsyncClient(app=app)`) is unchanged: "possible", because the notice
+  names only the replacement. The model now names `httpx.AsyncClient`
+  correctly, but the notes don't, so it does not count.
+- Dev split, CI, fake provider: the lookup fires on 1 of 120 bumps (that
+  httpx bump, 3 notice lines). The dev metrics in that CI run moved
+  (strict detection 13.0% → 8.7%), but not because of this change. The notes
+  cache key moved to `v4`, so CI regenerated the fake replies it had been
+  restoring from an old cache. A local A/B of `4e0650d` against the new
+  commit on the 23 dev impact cases, with fresh fake replies and the same
+  notes, gives identical metrics. The test split was not re-scored.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), 572 tests
+(24 new). CI green on all 8 jobs for `c93315d`
+([run 48551252447](https://github.com/xeeshan16/upgrade-impact/actions/runs/48551252447));
+the push of `e29c7f7` was superseded before its CI finished.

@@ -53,11 +53,19 @@ impact" trustworthy comes first.
   the webpack-dev-server miss that led to following migration guides, the
   second confirmed the guide fixed it and showed the options-object gap
   (ADR 0007). A larger sample is still to do.*
-- [ ] **Deprecation history.** When a release note says "the deprecated `app`
+- [x] **Deprecation history.** When a release note says "the deprecated `app`
   argument has now been removed", read the earlier notes (outside the bump's
   range) that introduced the deprecation and name the API and its
   replacement. This is the cause of the `httpx` `app=` false alarms in the
   README and of several "claims naming no API" cases.
+  *Done after 0.1.0 (ADR 0010): the notice is shown and citable in review,
+  and clears calls to the replacement it names. With qwen2.5:7b it clears
+  all 36 govbr_auth `ASGITransport(app=...)` lines; on the dev split it
+  fires on 1 of 120 bumps (that same httpx bump).*
+- [ ] **Notices that name neither side.** httpx's own `app` notice names the
+  replacement but not the API that lost `app`, so `AsyncClient(app=...)`
+  stays "possible". Reading the deprecation commit's diff (the `warnings.warn`
+  call sits in the API that lost the parameter) would name it.
 - [x] **Follow migration-guide links.** Notes that say "see the migration
   guide" link to a page that has the actual list. Fetch linked pages in the
   package's own repository, number them like notes, and allow claims to cite
