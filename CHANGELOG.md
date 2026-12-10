@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
   and calls passing the parameter to the API it names as deprecated become
   direct. Never extracted as claims. The eval notes cache is now `v4`, and
   the eval report counts the cases where a notice was read. ADR 0010.
+
 - npm bumps are checked against the project's lock files
   (`package-lock.json` / `npm-shrinkwrap.json` v1 to v3, `yarn.lock` for
   Yarn 1 and 2+, `pnpm-lock.yaml` 5.x to 9.x) for version skew: installed
@@ -59,6 +60,14 @@ All notable changes to this project are documented here. The format follows
   recorded as an `option` usage at its own line, which parameter claims can
   match, even in a file that never imports the package. Names declared more
   than once in a file are not followed. ADR 0007.
+
+### Fixed
+
+- The review step no longer confirms a claim that names nothing through a
+  word the notes use in prose that happens to be the name of the method a
+  line calls ("JSON request bodies …" and `response.json()`). The name must
+  be an argument the line passes, or the notes must write it as code
+  (ADR 0002, amendment).
 
 ### Changed
 

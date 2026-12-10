@@ -66,3 +66,21 @@ Add a review step after matching:
 - The fake provider's rule for review never clears a candidate, so CI cannot
   accidentally prove the clearing path works; that is covered by scripted
   tests and real-model runs.
+
+## Amendment (maintenance, 2026-12-10): a prose word is not an API name
+
+Once deprecation history (ADR 0010) cleared govbr_auth's 36 `app=` lines
+without a review call, the review budget reached the claim "JSON request
+bodies use a compact representation", and qwen2.5:3b called two
+`response.json()` lines affected, with verified citations and `notes_api`
+"JSON". The check above accepted it: "JSON" is in the notes and `json` is
+the name of the method the line calls. The word names request bodies (the
+`json=` argument), not that method.
+
+For a claim that names no symbol and no parameter, a name the model gives now
+supports "affected" in one of two ways. It can be an argument the line passes,
+and then a word in prose is enough: "JSON request bodies" supports
+`httpx.post(url, json=...)`. Or it can be the function or method the line
+calls, and then the notes must write it as code: in backticks, dotted
+(`Response.json`) or called (`json()`). Otherwise the verdict counts as
+unclear and the claim stays "needs review". It never turns into "no impact".

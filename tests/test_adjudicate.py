@@ -503,3 +503,107 @@ def test_review_budget_caps_model_calls_per_bump(repo: Path) -> None:
     by_id = {r.claim.id: r for r in results}
     assert by_id["C1"].status == ClaimStatus.POSSIBLE
     assert by_id["C2"].status == ClaimStatus.NEEDS_REVIEW
+
+
+DECODE = """\
+import httpx
+
+
+def decode(response: httpx.Response):
+    return response.json()
+
+
+def send(url, payload):
+    return httpx.post(url, json=payload)
+"""
+
+
+@pytest.mark.parametrize(
+    ("line", "quote", "affected"),
+    [
+        # "JSON request bodies" names the json= argument a request passes...
+        (9, "httpx.post(url, json=payload)", True),
+        # ...not Response.json(), which only shares the word.
+        (5, "return response.json()", False),
+    ],
+)
+def test_a_prose_word_in_the_notes_does_not_name_a_method(
+    tmp_path: Path, line: int, quote: str, affected: bool
+) -> None:
+    """qwen2.5:3b on govbr_auth#53 (real-model run 48552860163) called two
+    ``response.json()`` lines affected by "JSON request bodies use a compact
+    representation", with verified citations and notes_api "JSON"."""
+    (tmp_path / "decode.py").write_text(DECODE)
+    usages = index_repository(tmp_path, ["httpx"]).usages
+    results = match_claims([behaviour_claim()], usages, ["httpx"])
+    calls = [u for u in usages if u.line == line]
+    reply = json.dumps(
+        {
+            "decisions": [
+                _decision(
+                    "K1",
+                    "affected",
+                    line,
+                    quote,
+                    note_line=5,
+                    note_quote="JSON request bodies use a compact representation",
+                    notes_api="JSON",
+                )
+            ]
+        }
+    )
+    adjudicate(
+        ScriptedChat([reply]),
+        BUMP,
+        NOTES,
+        results,
+        usages=calls,
+        files=SourceFiles(tmp_path),
+    )
+    [result] = results
+    assert (result.status == ClaimStatus.AFFECTED) is affected
+    if not affected:
+        assert result.status == ClaimStatus.NEEDS_REVIEW
+
+
+def test_a_method_the_notes_write_as_code_counts(tmp_path: Path) -> None:
+    (tmp_path / "decode.py").write_text(DECODE)
+    notes = ReleaseNotes.from_sections(
+        "httpx",
+        [
+            NotesSection(
+                version="0.28.0",
+                source="changelog",
+                lines=["* `Response.json()` now raises on an empty body."],
+            )
+        ],
+    )
+    claim = behaviour_claim().model_copy(
+        update={"evidence": [Evidence(line=1, quote="now raises on an empty body", verified=True)]}
+    )
+    usages = index_repository(tmp_path, ["httpx"]).usages
+    results = match_claims([claim], usages, ["httpx"])
+    reply = json.dumps(
+        {
+            "decisions": [
+                _decision(
+                    "K1",
+                    "affected",
+                    5,
+                    "return response.json()",
+                    note_line=1,
+                    note_quote="now raises on an empty body",
+                    notes_api="Response.json",
+                )
+            ]
+        }
+    )
+    adjudicate(
+        ScriptedChat([reply]),
+        BUMP,
+        notes,
+        results,
+        usages=[u for u in usages if u.line == 5],
+        files=SourceFiles(tmp_path),
+    )
+    assert results[0].status == ClaimStatus.AFFECTED

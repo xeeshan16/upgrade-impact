@@ -295,6 +295,14 @@ def _api_supported(claim: Claim, notes_api: str, shown: str, usage: Usage) -> bo
     affected by "the 0.28 release includes a limited set of deprecations". Without
     the notes naming what this line uses, the model's "affected" is not evidence.
     The package name itself does not count: it names every line.
+
+    For a claim that names nothing at all, a word the notes use in prose only
+    supports the verdict through an argument the line passes, not through the
+    name of the function or method it calls. qwen2.5:3b on govbr_auth read "JSON
+    request bodies use a compact representation" and called ``response.json()``
+    affected: "JSON" names ``json=`` request bodies, not the response method.
+    When the notes write the name as code (`` `json()` ``, ``Response.json``), a
+    method of that name counts.
     """
     if claim.symbols:
         return True
@@ -305,10 +313,24 @@ def _api_supported(claim: Claim, notes_api: str, shown: str, usage: Usage) -> bo
     if not re.search(rf"(?<![\w$]){re.escape(name)}(?![\w$])", shown, flags):
         return False
     parts = [p for p in re.split(r"[./]", usage.symbol) if p][1:]  # without the package
-    used = parts + [k for k in usage.keywords if k not in ("*", "**")]
+    keywords = [k for k in usage.keywords if k not in ("*", "**")]
     if claim.parameters:
         return name in parts
-    return name.lower() in {u.lower() for u in used}
+    if name.lower() in {k.lower() for k in keywords}:
+        return True
+    return name.lower() in {p.lower() for p in parts} and _written_as_code(name, shown)
+
+
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
+
+
+def _written_as_code(name: str, text: str) -> bool:
+    """``name`` in a code span, or as part of a dotted or called name
+    (``Response.json``, ``json()``), rather than as a word in a sentence."""
+    word = rf"(?<![\w$]){re.escape(name)}(?![\w$])"
+    if any(re.search(word, span, re.I) for span in _CODE_SPAN.findall(text)):
+        return True
+    return re.search(rf"[\w$]\.{re.escape(name)}(?![\w$])|{word}\(", text, re.I) is not None
 
 
 def to_adjudication(
