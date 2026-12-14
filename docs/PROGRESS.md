@@ -783,3 +783,55 @@ Verified locally: ruff, ruff format, mypy strict (src and tests), 575 tests
 and `486c8d5` ([run 48557321454](https://github.com/xeeshan16/upgrade-impact/actions/runs/48557321454));
 the push of `e29c7f7` was superseded before its CI finished, and the
 real-model run of the docs-only `78cfc36` was cancelled to free the runner.
+
+## Maintenance — 2026-12-14: files a package no longer ships
+
+Why: CI was green on main in all three finished repositories. Of the
+README's "What I'd do next" items, migration guides on docs sites need
+fetching arbitrary hosts (not reachable from this sandbox to verify), and a
+hosted-model comparison needs paid keys; the next one, files removed from
+packages without an `exports` map, is deterministic and checkable here.
+The ADR 0008 checks stop when the map allows a deep import, so a deleted
+file was never found: antd 5.0.0 has no `exports` field and no
+`dist/antd.css`, the import antd 4's own guide told people to write.
+
+Built:
+
+- `RegistryClient.tarball_files`: streams a version's tarball (50 MB cap,
+  checked on `content-length` and while reading), lists regular files under
+  the package folder without extracting, skips absolute names, `..` and
+  other top-level folders, and caches the listing on disk by URL (published
+  versions are immutable). `PublishedManifest.tarball` keeps the packument's
+  `dist.tarball` (https only); without it the registry's usual URL is used.
+- `entrypoints.needs_file_lists` picks the deep imports both maps allow; only
+  then are the two tarballs listed. `ships` resolves a path like Node,
+  bundlers and TypeScript (extensions, `index` files, folder `package.json`,
+  bundler queries dropped, `exports` targets). A path the start version
+  ships and the end version does not is a `tarball` claim (`M…`), affected,
+  or possible for a type-only import. Text, Markdown, JSON, annotations and
+  the MCP assessment show the source. A listing failure is a warning that
+  names how many deep imports went unchecked. ADR 0011.
+- `scripts/entrypoint_scan.py`: the registry-only npm checks over a dataset
+  split, no model and no notes, with a JSON dump per case.
+- Found on real input: the first dev-split scan showed
+  `react-toastify/scss/main.scss` (mozilla/fx-private-relay) not resolving in
+  react-toastify 9.1.3, which ships it. ADR 0008's resolver returned the
+  target of a deprecated folder mapping (`"./scss/": "./scss/"`) without the
+  rest of the path. Fixed, with a test on the real `exports` entry.
+
+Measured (locally, registry and index only, no model):
+
+- antd 4.24.16 -> 5.0.0 against adrianhajdin/project_cryptoverse at
+  `69c792f` (not in the dataset): affected, one line, `src/index.js:10
+  import 'antd/dist/antd.css'`, in about 3 s. The README shows the output.
+  Release notes could not be fetched from the sandbox (GitHub API refused);
+  the registry could.
+- Dev split, all 59 npm bumps: 9 bumps deep-import 11 paths both maps allow;
+  all 18 tarballs were listed and every path resolves in both versions, so
+  it found nothing and flagged nothing. One bump (dotenv `16` -> 17.0.0) has
+  no exact start version and no manifests. No labelled fix is a removed
+  file, so there is no recall gain to report. The test split was not
+  scored.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), the full
+test suite, 595 tests (20 new).

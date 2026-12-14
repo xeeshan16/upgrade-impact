@@ -22,10 +22,15 @@ impact" trustworthy comes first.
   `require()` of an entry that became ES-module only. On the dev split they
   found nothing and flagged nothing (README). Re-reading the react-ace case
   that motivated this item showed it was not a deep-import break.*
-- [ ] **Files removed from packages without an `exports` map.** A deep import
+- [x] **Files removed from packages without an `exports` map.** A deep import
   of `pkg/lib/x` in a package with no map (or a folder mapping) resolves to
   any file, so a deleted file is not found. Listing the end version's
   tarball (only when the code has deep imports of it) would close that.
+  *Done after 0.1.0 (ADR 0011): both versions' tarballs are listed, never
+  extracted, only for deep imports both maps allow; a path the start version
+  ships and the end version does not is "affected". It reports antd 5's
+  missing `dist/antd.css` with no release notes; on the dev split it listed
+  9 bumps' tarballs and found nothing and flagged nothing (README).*
 - [x] **Version skew from the lock file.** A bump that another installed
   package does not follow leaves two copies; read every npm lock format,
   find ranges that accepted the old version and reject the new one, and

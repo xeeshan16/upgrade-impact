@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- npm deep imports are checked against the files each version actually
+  ships. When the code imports a path both versions' `exports` allow (no
+  map, a `*` pattern or a folder key), the two versions' tarballs are
+  listed (streamed with a 50 MB cap, never extracted, cached on disk by
+  URL) and a path the start version ships and the end version does not is
+  a `tarball` claim (`M…`): affected at every import, `require`, `import()`,
+  re-export and mock, possible for a type-only import. Resolution tries the
+  extensions and `index` files Node, bundlers and TypeScript try. No model
+  needed. `scripts/entrypoint_scan.py` runs the registry-only checks over a
+  dataset split. ADR 0011.
+
 - Deprecation history: when a release note in the bump removes something it
   says was deprecated before ("the deprecated `app` argument has now been
   removed"), the notes of the 30 releases up to the starting version are
@@ -62,6 +73,9 @@ All notable changes to this project are documented here. The format follows
   than once in a file are not followed. ADR 0007.
 
 ### Fixed
+
+- A deprecated folder mapping in `exports` (`"./scss/": "./scss/"`) now
+  resolves `./scss/main.scss` to that file, not to the folder (ADR 0011).
 
 - The review step no longer confirms a claim that names nothing through a
   word the notes use in prose that happens to be the name of the method a
