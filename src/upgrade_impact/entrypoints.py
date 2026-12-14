@@ -20,7 +20,18 @@ against the module paths the code actually loads:
   22.12+ can ``require()`` a synchronous ES module, so ``require()`` calls are
   "possible", or affected when the project declares a Node floor below those.
 
-Both checks only ever add findings with their reason; they cannot clear a
+A third check needs the files themselves. When a deep import is allowed in
+both versions (no ``exports`` field, or a ``*`` pattern or folder key that
+covers it), the map says nothing about whether the file is still there. antd
+5.0.0 has no ``exports`` field and no longer ships ``dist/antd.css``, so every
+``import "antd/dist/antd.css"`` fails to build. For those imports only, the
+two versions' tarballs are listed (never extracted) and compared:
+
+* **A file the package no longer ships.** The import resolves to a file in the
+  start version's tarball (with the extensions and ``index`` files Node,
+  bundlers and TypeScript try) and to nothing in the end version's.
+
+All three checks only ever add findings with their reason; they cannot clear a
 claim the notes made. They need the registry's manifests (npm only); without
 them nothing is checked.
 """
@@ -28,6 +39,7 @@ them nothing is checked.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from upgrade_impact.models import (
@@ -45,11 +57,38 @@ from upgrade_impact.models import (
 from upgrade_impact.runtime import Floor
 
 SOURCE = "package.json"
+FILES_SOURCE = "tarball"
 
 # The conditions Node matches for ``require()``, besides the target's own order.
 _REQUIRE_CONDITIONS = frozenset({"require", "node", "node-addons", "default"})
 # Node versions that can require() a synchronous ES module without a flag.
 _REQUIRE_ESM = ((20, 19), (22, 12))
+# What an import without an extension can resolve to: Node's own list, then what
+# webpack, Vite, esbuild and TypeScript add. Generous on purpose: a path counts as
+# shipped if any of them would find it, so only a path none of them finds is reported.
+_EXTENSIONS = (
+    ".js",
+    ".json",
+    ".node",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".d.ts",
+    ".d.mts",
+    ".d.cts",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PackageFiles:
+    """The files the bump's start and end versions ship (from their tarballs)."""
+
+    start: frozenset[str]
+    end: frozenset[str]
 
 
 def subpath_of(module: str, package: str) -> str | None:
@@ -80,6 +119,18 @@ def _substitute(value: Any, star: str) -> Any:
     return value
 
 
+def _append(value: Any, rest: str) -> Any:
+    """A deprecated folder mapping's target (``"./scss/"``) with the rest of the
+    subpath appended, as Node resolves it."""
+    if isinstance(value, str):
+        return value + rest if value.endswith("/") else value
+    if isinstance(value, list):
+        return [_append(v, rest) for v in value]
+    if isinstance(value, dict):
+        return {k: _append(v, rest) for k, v in value.items()}
+    return value
+
+
 def _lookup(exports: Any, subpath: str) -> tuple[bool, Any]:
     """Whether a key of the map covers ``subpath``, and its target (with ``*``
     substituted). The most specific pattern wins, as in Node's resolver."""
@@ -103,7 +154,7 @@ def _lookup(exports: Any, subpath: str) -> tuple[bool, Any]:
         elif key.endswith("/") and subpath.startswith(key):  # deprecated folder mapping
             rank = (len(key), len(key))
             if best is None or rank > best[0]:
-                best = (rank, _substitute(value, subpath[len(key) :]))
+                best = (rank, _append(value, subpath[len(key) :]))
     if best is None:
         return False, None
     return True, best[1]
@@ -142,6 +193,52 @@ def exported(manifest: PublishedManifest, subpath: str) -> bool:
         return True  # no exports field: every file in the package is reachable
     found, value = _lookup(manifest.exports, subpath)
     return found and bool(_targets(value, None))
+
+
+def _bare(subpath: str) -> str:
+    """``./dist/x.css?inline`` -> ``./dist/x.css``: bundler queries are not part of the file."""
+    return subpath.split("?", 1)[0].split("#", 1)[0]
+
+
+def _candidates(manifest: PublishedManifest, subpath: str) -> list[str]:
+    """The package-relative paths ``subpath`` can load in this version."""
+    if manifest.exports is None:
+        return [_bare(subpath)[2:]]
+    found, value = _lookup(manifest.exports, _bare(subpath))
+    if not found:
+        return []
+    return [t[2:] if t.startswith("./") else t for t in _targets(value, None)]
+
+
+def _resolves(files: frozenset[str], path: str) -> bool:
+    path = path.strip("/")
+    if not path:
+        return False
+    if path in files or any(path + ext in files for ext in _EXTENSIONS):
+        return True
+    # A folder: its own package.json, or an index file.
+    if f"{path}/package.json" in files:
+        return True
+    return any(f"{path}/index{ext}" in files for ext in _EXTENSIONS)
+
+
+def ships(files: frozenset[str], manifest: PublishedManifest, subpath: str) -> bool:
+    """Whether this version's tarball has a file ``subpath`` resolves to."""
+    return any(_resolves(files, path) for path in _candidates(manifest, subpath))
+
+
+def needs_file_lists(notes: ReleaseNotes, usages: Iterable[Usage], package: str) -> list[str]:
+    """The deep imports only the tarballs can judge: allowed by both versions'
+    ``exports`` (or by the lack of one), so the map comparison has nothing to say.
+    Empty when there are no manifests, so nothing is downloaded."""
+    if len(notes.manifests) != 2:
+        return []
+    start, end = notes.manifests
+    return [
+        module
+        for module, (sub, _) in sorted(_modules(usages, package).items())
+        if sub != "." and exported(start, _bare(sub)) and exported(end, _bare(sub))
+    ]
 
 
 def _is_commonjs(path: str, package_type: str | None) -> bool:
@@ -204,94 +301,133 @@ def _status(matches: Sequence[Match]) -> ClaimStatus:
     return ClaimStatus.POSSIBLE
 
 
+def _import_match(usage: Usage, reason: str) -> Match:
+    """A match on an import that fails to load; a type-only import is "possible"."""
+    typed = usage.import_style == "type"
+    return Match(
+        usage=usage,
+        strength=MatchStrength.SYMBOL if typed else MatchStrength.DIRECT,
+        reason=reason + ("; type-only, so only type checking breaks" if typed else ""),
+    )
+
+
+def _require_matches(
+    module: str, found: Sequence[Usage], end: PublishedManifest, floor: Floor | None
+) -> list[Match]:
+    out: list[Match] = []
+    for usage in found:
+        if usage.import_style != "require":
+            continue
+        if floor is not None and _floor_blocks_require(floor):
+            lowest = ".".join(str(part) for part in floor.version)
+            out.append(
+                Match(
+                    usage=usage,
+                    strength=MatchStrength.DIRECT,
+                    reason=(
+                        f"require()s {module}, an ES module in {end.version}; the project "
+                        f"declares node {floor.spec}, and Node {lowest} cannot require() "
+                        "an ES module"
+                    ),
+                )
+            )
+        else:
+            out.append(
+                Match(
+                    usage=usage,
+                    strength=MatchStrength.SYMBOL,
+                    reason=(
+                        f"require()s {module}, an ES module in {end.version}; that works "
+                        "only on Node 20.19+ or 22.12+, and not if it uses top-level await"
+                    ),
+                )
+            )
+    return out
+
+
 def entry_point_results(
     notes: ReleaseNotes,
     usages: Sequence[Usage],
     package: str,
     floor: Floor | None = None,
+    files: PackageFiles | None = None,
 ) -> list[ClaimResult]:
     """Findings from the published manifests of the bump's two versions, as claims
-    whose source is ``package.json`` (no note lines). Empty without manifests."""
+    whose source is ``package.json`` (no note lines), and, given the two tarballs'
+    file lists, deep imports of files the end version no longer ships (source
+    ``tarball``). Empty without manifests."""
     if len(notes.manifests) != 2:
         return []
     start, end = notes.manifests
-    hidden: list[Match] = []
-    hidden_modules: list[str] = []
-    esm: list[Match] = []
-    esm_modules: list[str] = []
-    blocked_by_floor = _floor_blocks_require(floor)
+    # kind -> (modules, matches): hidden by `exports`, now ES module only, file gone.
+    found_by: dict[str, tuple[list[str], list[Match]]] = {
+        "hidden": ([], []),
+        "esm": ([], []),
+        "gone": ([], []),
+    }
     for module, (sub, found) in sorted(_modules(usages, package).items()):
         if exported(start, sub) and not exported(end, sub):
-            hidden_modules.append(module)
-            for usage in found:
-                typed = usage.import_style == "type"
-                hidden.append(
-                    Match(
-                        usage=usage,
-                        strength=MatchStrength.SYMBOL if typed else MatchStrength.DIRECT,
-                        reason=f"{_loads(usage)} {module}, which {end.version} does not export"
-                        + ("; type-only, so only type checking breaks" if typed else ""),
-                    )
+            kind = "hidden"
+            matches = [
+                _import_match(u, f"{_loads(u)} {module}, which {end.version} does not export")
+                for u in found
+            ]
+        elif (
+            files is not None
+            and sub != "."
+            and exported(end, _bare(sub))
+            and ships(files.start, start, sub)
+            and not ships(files.end, end, sub)
+        ):
+            kind = "gone"
+            matches = [
+                _import_match(
+                    u,
+                    f"{_loads(u)} {module}; {start.version} shipped that file, "
+                    f"{end.version} does not",
                 )
+                for u in found
+            ]
         elif exported(end, sub) and requirable(start, sub) and not requirable(end, sub):
-            required = [u for u in found if u.import_style == "require"]
-            if not required:
-                continue
-            esm_modules.append(module)
-            for usage in required:
-                if blocked_by_floor and floor is not None:
-                    strength = MatchStrength.DIRECT
-                    lowest = ".".join(str(part) for part in floor.version)
-                    reason = (
-                        f"require()s {module}, an ES module in {end.version}; the project "
-                        f"declares node {floor.spec}, and Node {lowest} cannot require() "
-                        "an ES module"
-                    )
-                else:
-                    strength = MatchStrength.SYMBOL
-                    reason = (
-                        f"require()s {module}, an ES module in {end.version}; that works "
-                        "only on Node 20.19+ or 22.12+, and not if it uses top-level await"
-                    )
-                esm.append(Match(usage=usage, strength=strength, reason=reason))
+            kind = "esm"
+            matches = _require_matches(module, found, end, floor)
+        else:
+            continue
+        if matches:
+            found_by[kind][0].append(module)
+            found_by[kind][1].extend(matches)
+
+    summaries = {
+        "hidden": lambda listed: (
+            f"{package} {end.version}'s package.json `exports` no longer "
+            f"exports {listed} (importable in {start.version})"
+        ),
+        "esm": lambda listed: (
+            f"{package} {end.version} publishes {listed} "
+            f"as an ES module only; {start.version} had a CommonJS build"
+        ),
+        "gone": lambda listed: (
+            f"{package} {end.version} no longer ships {listed} (in the {start.version} package)"
+        ),
+    }
     results: list[ClaimResult] = []
-    if hidden:
+    for kind in ("hidden", "esm", "gone"):
+        modules, matches = found_by[kind]
+        if not matches:
+            continue
         results.append(
             ClaimResult(
                 claim=Claim(
                     id=f"M{len(results) + 1}",
                     kind=ClaimKind.REMOVED,
-                    summary=(
-                        f"{package} {end.version}'s package.json `exports` no longer "
-                        f"exports {_listed(hidden_modules, package)} (importable in "
-                        f"{start.version})"
-                    ),
-                    symbols=hidden_modules,
+                    summary=summaries[kind](_listed(modules, package)),
+                    symbols=modules,
                     version=end.version,
                     verified=True,
-                    source=SOURCE,
+                    source=FILES_SOURCE if kind == "gone" else SOURCE,
                 ),
-                status=_status(hidden),
-                matches=hidden,
-            )
-        )
-    if esm:
-        results.append(
-            ClaimResult(
-                claim=Claim(
-                    id=f"M{len(results) + 1}",
-                    kind=ClaimKind.REMOVED,
-                    summary=(
-                        f"{package} {end.version} publishes {_listed(esm_modules, package)} "
-                        f"as an ES module only; {start.version} had a CommonJS build"
-                    ),
-                    symbols=esm_modules,
-                    version=end.version,
-                    verified=True,
-                    source=SOURCE,
-                ),
-                status=_status(esm),
-                matches=esm,
+                status=_status(matches),
+                matches=matches,
             )
         )
     return results

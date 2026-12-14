@@ -17,7 +17,7 @@ from pathlib import Path
 from upgrade_impact.adjudicate import SourceFiles, adjudicate
 from upgrade_impact.bump import FileDiff, patch_lines, resolve_bumps, split_unified_diff
 from upgrade_impact.config import Settings
-from upgrade_impact.entrypoints import entry_point_results
+from upgrade_impact.entrypoints import PackageFiles, entry_point_results, needs_file_lists
 from upgrade_impact.extract import extract_claims, uncovered_lines, verify_claims
 from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
@@ -255,11 +255,14 @@ def check_bump(
     names, usages = _index(report, code_root, import_names)
     floor = project_floor(code_root, bump.ecosystem)
     # Deterministic, from the registry's manifests: deep imports the new `exports`
-    # map hides and CommonJS builds that were dropped. Reported with or without a model.
+    # map hides and CommonJS builds that were dropped, and (from the two tarballs'
+    # file lists) deep imports of files the new version no longer ships. Reported
+    # with or without a model.
     # Also deterministic, from the lock files: installed packages whose range the bump
     # leaves behind (a second copy, or a peer range the new version is outside).
+    files = _package_files(report, notes, usages, registry)
     from_manifests = [
-        *entry_point_results(notes, usages, bump.package, floor),
+        *entry_point_results(notes, usages, bump.package, floor, files),
         *_lockfile_results(report, code_root, usages),
     ]
     report.suspicious = [
@@ -348,6 +351,37 @@ def _match(
     apply_runtime(results, notes, floor, bump.ecosystem)
     apply_history(results, notes, [bump.package, *names])
     return results
+
+
+def _package_files(
+    report: BumpReport, notes: ReleaseNotes, usages: list[Usage], registry: RegistryClient
+) -> PackageFiles | None:
+    """The file lists of the two versions' tarballs, downloaded only when the code
+    deep-imports a path both versions' ``exports`` allow (so only the files can tell)."""
+    deep = needs_file_lists(notes, usages, report.bump.package)
+    if not deep:
+        return None
+    start, end = notes.manifests
+    package = report.bump.package
+    with get_telemetry().stage("package_files", deep_imports=len(deep)) as stage:
+        try:
+            start_files, end_files = (
+                frozenset(
+                    registry.tarball_files(
+                        m.tarball or registry.npm_tarball_url(package, m.version)
+                    )
+                )
+                for m in (start, end)
+            )
+        except RegistryError as exc:
+            report.warnings.append(
+                f"could not list the files {package} ships ({exc}); "
+                f"{len(deep)} deep import(s) were not checked against them"
+            )
+            return None
+        stage.set("files_start", len(start_files))
+        stage.set("files_end", len(end_files))
+    return PackageFiles(start=start_files, end=end_files)
 
 
 def _lockfile_results(

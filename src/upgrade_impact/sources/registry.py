@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import tarfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -27,6 +32,12 @@ _SOURCE_KEYS = (
     "home",
 )
 _CHANGELOG_KEYS = ("changelog", "changes", "release notes", "releasenotes", "history", "news")
+
+# A tarball is downloaded only to list its files (never extracted). The largest
+# packages people deep-import from (antd, @mui/material, aws-sdk) are 5 to 20 MB.
+MAX_TARBALL_BYTES = 50 * 1024 * 1024
+# Bumped when what a cached listing holds changes.
+_LISTING_CACHE_VERSION = "v1"
 
 
 class RegistryError(RuntimeError):
@@ -108,12 +119,42 @@ def npm_manifest(version: str, doc: Any) -> PublishedManifest | None:
         return None
     kind = doc.get("type")
     main = doc.get("main")
+    dist = doc.get("dist")
+    tarball = dist.get("tarball") if isinstance(dist, dict) else None
     return PublishedManifest(
         version=version,
         type=kind if isinstance(kind, str) else None,
         main=main if isinstance(main, str) else None,
         exports=doc.get("exports"),
+        tarball=tarball if isinstance(tarball, str) and tarball.startswith("https://") else None,
     )
+
+
+def tarball_names(data: bytes) -> list[str]:
+    """The regular files in an npm tarball, relative to the package root.
+
+    npm packs everything under one top-level folder (``package/`` almost always,
+    but some old tarballs use the package name), so that folder is dropped.
+    Members are only listed, never extracted; absolute names, names with ``..``
+    and members outside the package's folder are skipped all the same.
+    """
+    by_top: dict[str, set[str]] = {}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+            for member in archive:
+                name = member.name.replace("\\", "/")
+                if not member.isfile() or name.startswith("/"):
+                    continue
+                parts = [p for p in name.split("/") if p not in ("", ".")]
+                if len(parts) < 2 or ".." in parts:
+                    continue
+                by_top.setdefault(parts[0], set()).add("/".join(parts[1:]))
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise RegistryError(f"could not read the tarball: {exc}") from exc
+    if not by_top:
+        return []
+    top = max(by_top, key=lambda key: (len(by_top[key]), key == "package"))
+    return sorted(by_top[top])
 
 
 class RegistryClient:
@@ -125,9 +166,13 @@ class RegistryClient:
         timeout_s: float = 30.0,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        cache_dir: Path | None = None,
+        max_tarball_bytes: int = MAX_TARBALL_BYTES,
     ) -> None:
         self._pypi = pypi_url.rstrip("/")
         self._npm = npm_url.rstrip("/")
+        self._cache_dir = cache_dir
+        self._max_tarball_bytes = max_tarball_bytes
         self._client = httpx.Client(
             timeout=httpx.Timeout(timeout_s, connect=10.0),
             transport=transport,
@@ -166,6 +211,70 @@ class RegistryClient:
         encoded = quote(name, safe="@")
         encoded = encoded.replace("/", "%2F")
         return npm_info(self._get_json(f"{self._npm}/{encoded}"), name)
+
+    def npm_tarball_url(self, name: str, version: str) -> str:
+        """The registry's usual tarball URL, for manifests that do not carry one."""
+        base = name.rsplit("/", 1)[-1]
+        return f"{self._npm}/{name}/-/{base}-{version}.tgz"
+
+    def tarball_files(self, url: str) -> list[str]:
+        """The files one published version ships, from its tarball.
+
+        Published versions are immutable, so a listing is cached on disk for good
+        (when the client has a cache folder). Downloads larger than the limit are
+        refused rather than read.
+        """
+        cached = self._listing_path(url)
+        if cached is not None and cached.exists():
+            try:
+                data = json.loads(cached.read_text(encoding="utf-8"))
+                if isinstance(data, list) and all(isinstance(n, str) for n in data):
+                    return data
+            except (OSError, ValueError):
+                pass  # unreadable cache entry: download again
+        names = tarball_names(self._download(url))
+        if cached is not None:
+            try:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                tmp = cached.with_suffix(".tmp")
+                tmp.write_text(json.dumps(names), encoding="utf-8")
+                tmp.replace(cached)
+            except OSError:
+                pass  # a cache that cannot be written only costs a download
+        return names
+
+    def _listing_path(self, url: str) -> Path | None:
+        if self._cache_dir is None:
+            return None
+        key = hashlib.sha256(f"{_LISTING_CACHE_VERSION}|{url}".encode()).hexdigest()[:24]
+        return self._cache_dir / "tarballs" / f"{key}.json"
+
+    def _download(self, url: str) -> bytes:
+        limit = self._max_tarball_bytes
+        for attempt in range(3):
+            try:
+                with self._client.stream("GET", url) as response:
+                    if response.status_code == 404:
+                        raise RegistryError(f"tarball not found: {url}")
+                    if response.status_code >= 500 and attempt < 2:
+                        self._sleep(0.5 * 2**attempt)
+                        continue
+                    if response.status_code >= 400:
+                        raise RegistryError(f"GET {url} returned HTTP {response.status_code}")
+                    declared = response.headers.get("content-length", "")
+                    if declared.isdigit() and int(declared) > limit:
+                        raise RegistryError(f"tarball is larger than {limit} bytes: {url}")
+                    buffer = bytearray()
+                    for chunk in response.iter_bytes():
+                        buffer.extend(chunk)
+                        if len(buffer) > limit:
+                            raise RegistryError(f"tarball is larger than {limit} bytes: {url}")
+                    return bytes(buffer)
+            except httpx.HTTPError as exc:
+                if attempt == 2:
+                    raise RegistryError(f"GET {url} failed: {exc}") from exc
+                self._sleep(0.5 * 2**attempt)
+        raise RegistryError(f"GET {url} failed")  # pragma: no cover - loop always returns
 
     def close(self) -> None:
         self._client.close()

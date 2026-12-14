@@ -635,8 +635,9 @@ def assessment(report: Report) -> dict[str, Any]:
                     "kind": r.claim.kind.value,
                     "summary": _clip(r.claim.summary),
                     # "notes" (cited release-note lines), "package.json" (the two
-                    # versions' published entry points) or "lockfile" (another
-                    # installed package keeps the old version); the last two cite
+                    # versions' published entry points), "tarball" (a deep import of
+                    # a file the new version no longer ships) or "lockfile" (another
+                    # installed package keeps the old version); the last three cite
                     # no note lines.
                     "source": r.claim.source,
                     "notes": [

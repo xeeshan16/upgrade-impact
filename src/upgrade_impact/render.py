@@ -66,6 +66,8 @@ def _source_text(result: ClaimResult, bump: BumpReport) -> str:
             {f"{s.lockfile}:{s.line}" if s.line else s.lockfile for s in _skews_of(result, bump)}
         )
         return "lock file " + (", ".join(where[:3]) or ", ".join(bump.lockfiles[:3]))
+    if result.claim.source == "tarball":
+        return f"files in the published {b.package} {b.from_version or '?'} and {b.to_version}"
     return f"published package.json of {b.package} {b.from_version or '?'} and {b.to_version}"
 
 
@@ -79,6 +81,7 @@ def _headline(report: BumpReport) -> str:
             f"{n} {label}"
             for source, label in (
                 ("package.json", "entry-point change(s) found in the published package.json"),
+                ("tarball", "deep import(s) of files the new version no longer ships"),
                 ("lockfile", "version-skew finding(s) from the lock file"),
             )
             if (n := sum(1 for r in report.results if r.claim.source == source))

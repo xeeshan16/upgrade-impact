@@ -304,7 +304,11 @@ def _check(args: argparse.Namespace) -> int:
         raw_url=settings.github_raw_url,
         token=token_from_env(os.environ),
     )
-    registry = RegistryClient(pypi_url=settings.pypi_url, npm_url=settings.npm_registry_url)
+    registry = RegistryClient(
+        pypi_url=settings.pypi_url,
+        npm_url=settings.npm_registry_url,
+        cache_dir=default_cache_dir(settings, os.environ),
+    )
     try:
         target = _only(_target(args, github), args.only)
         chat = None if args.no_llm else build_chat(settings)
@@ -422,7 +426,9 @@ def _eval(args: argparse.Namespace) -> int:
         raw_url=settings.github_raw_url,
         token=token_from_env(os.environ),
     )
-    registry = RegistryClient(pypi_url=settings.pypi_url, npm_url=settings.npm_registry_url)
+    registry = RegistryClient(
+        pypi_url=settings.pypi_url, npm_url=settings.npm_registry_url, cache_dir=cache_dir
+    )
     chat = None if args.no_llm else build_chat(settings)
     if chat is not None and settings.llm_cache == "on" and not args.no_cache:
         chat = CachingChat(chat, cache_dir / "llm")
@@ -507,7 +513,9 @@ def _mcp(args: argparse.Namespace) -> int:
             api_url=settings.github_api_url, raw_url=settings.github_raw_url, token=token
         ),
         registry=lambda: RegistryClient(
-            pypi_url=settings.pypi_url, npm_url=settings.npm_registry_url
+            pypi_url=settings.pypi_url,
+            npm_url=settings.npm_registry_url,
+            cache_dir=default_cache_dir(settings, os.environ),
         ),
         roots=roots_from(os.environ),
         model_error=model_error,

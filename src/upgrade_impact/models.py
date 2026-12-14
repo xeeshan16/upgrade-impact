@@ -77,6 +77,9 @@ class PublishedManifest(BaseModel):
     exports: Any = Field(
         default=None, description="The 'exports' field as published (null when absent)."
     )
+    tarball: str | None = Field(
+        default=None, description="The registry's tarball URL for this version (dist.tarball)."
+    )
 
 
 class ReleaseNotes(BaseModel):
@@ -191,7 +194,8 @@ class Claim(BaseModel):
     source: str = Field(
         default="notes",
         description="notes (a change stated in release-note lines, cited), package.json "
-        "(found by comparing the two versions' published manifests; no note lines) or "
+        "(found by comparing the two versions' published manifests; no note lines), "
+        "tarball (a deep import of a file the new version's package no longer ships) or "
         "lockfile (another installed package's range excludes the new version).",
     )
 
