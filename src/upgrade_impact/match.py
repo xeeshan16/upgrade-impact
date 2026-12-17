@@ -24,6 +24,14 @@ A claim that names a module path ("``react-ace/lib/ace`` was removed",
 "``pkg.contrib`` moved") matches the import lines that load that module or one
 below it, including named imports from it and test mocks of it.
 
+Config files (``[tool.ruff.lint]``, ``[tool:pytest]``, ``.flake8``) give
+``config`` usages: a setting matches a parameter claim by its key (``-`` and
+``_`` are the same) or a symbol claim that names it; a value matches a symbol
+claim that names it (``ANN101`` listed in ``ignore`` after the rule was
+removed). A setting a removal or rename names is ``direct``: the section
+belongs to the package, so there is no "which API" doubt. A changed default
+never matches a setting, which sets the value explicitly.
+
 A changed *default* is the mirror image: the calls that rely on it are the ones
 that do not pass the parameter. dotenv 17 flipped ``quiet`` to false, so
 ``dotenv.config({ path })`` starts logging and ``config({ quiet: true })`` is
@@ -33,7 +41,7 @@ unaffected.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from upgrade_impact.models import (
     Claim,
@@ -175,6 +183,38 @@ def _match_option(
     return Match(usage=usage, strength=MatchStrength.DIRECT, reason=f"sets {names}")
 
 
+def _norm_key(name: str) -> str:
+    return name.strip("`-").replace("-", "_").lower()
+
+
+def _match_config(
+    claim: Claim, usage: Usage, params: set[str], symbol_hit: str | None
+) -> Match | None:
+    """A setting or value in the package's own config section."""
+    where = usage.via or usage.path
+    strength = MatchStrength.DIRECT if claim.kind in _DIRECT_KINDS else MatchStrength.SYMBOL
+    if not usage.keywords:  # a value: only a claim that names it
+        if symbol_hit is None:
+            return None
+        return Match(usage=usage, strength=strength, reason=f"lists {symbol_hit} ({where})")
+    if _is_default_change(claim):
+        return None  # set explicitly, so the new default does not apply
+    keys = {_norm_key(k) for k in usage.keywords}
+    written = sorted(p for p in params if _norm_key(p) in keys)
+    if params and not written and symbol_hit is None:
+        return None
+    if not params and symbol_hit is None:
+        return None
+    name = ", ".join(written) or symbol_hit or usage.keywords[0]
+    return Match(usage=usage, strength=strength, reason=f"sets {name} ({where})")
+
+
+_SPECIAL: dict[UsageKind, Callable[[Claim, Usage, set[str], str | None], Match | None]] = {
+    UsageKind.OPTION: _match_option,
+    UsageKind.CONFIG: _match_config,
+}
+
+
 def _match_usage(claim: Claim, usage: Usage, import_names: list[str]) -> Match | None:
     params = set(claim.parameters)
     symbol_hit = next(
@@ -182,8 +222,8 @@ def _match_usage(claim: Claim, usage: Usage, import_names: list[str]) -> Match |
     )
     if claim.symbols and symbol_hit is None:
         return None
-    if usage.kind == UsageKind.OPTION:
-        return _match_option(claim, usage, params, symbol_hit)
+    if usage.kind in _SPECIAL:  # option keys and config lines have their own rules
+        return _SPECIAL[usage.kind](claim, usage, params, symbol_hit)
     if params and _is_default_change(claim):
         return _match_default(claim, usage, params, symbol_hit)
     if params:
@@ -225,7 +265,7 @@ def _match_usage(claim: Claim, usage: Usage, import_names: list[str]) -> Match |
 
 
 def _with_via(match: Match | None) -> Match | None:
-    if match is None or not match.usage.via:
+    if match is None or not match.usage.via or match.usage.kind == UsageKind.CONFIG:
         return match
     return match.model_copy(update={"reason": f"{match.reason}; {match.usage.via}"})
 
@@ -235,6 +275,9 @@ def match_claims(
 ) -> list[ClaimResult]:
     results: list[ClaimResult] = []
     imports = [u for u in usages if u.kind == UsageKind.IMPORT]
+    # A package used only through its config (a pytest plugin, a linter): its settings
+    # are the candidates for a claim that names nothing.
+    settings = [u for u in usages if u.kind == UsageKind.CONFIG and u.keywords]
     for claim in claims:
         if not claim.symbols and not claim.parameters:
             if not usages:
@@ -248,7 +291,8 @@ def match_claims(
                     else "the claim names no symbol; every import is a candidate"
                 )
                 matches = [
-                    Match(usage=u, strength=MatchStrength.IMPORT, reason=reason) for u in imports
+                    Match(usage=u, strength=MatchStrength.IMPORT, reason=reason)
+                    for u in imports or settings
                 ]
             results.append(ClaimResult(claim=claim, status=status, matches=matches))
             continue

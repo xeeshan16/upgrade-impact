@@ -8,6 +8,7 @@ from upgrade_impact.models import (
     ClaimStatus,
     DismissedLine,
     Ecosystem,
+    IndexStats,
     Match,
     MatchStrength,
     ModelRun,
@@ -73,6 +74,14 @@ def _source_text(result: ClaimResult, bump: BumpReport) -> str:
 
 def _skews_of(result: ClaimResult, bump: BumpReport) -> list[Skew]:
     return [s for s in bump.skew if s.claim == result.claim.id]
+
+
+def _config_text(idx: IndexStats) -> str:
+    """``; 7 setting(s) and value(s) in 2 config file(s)`` when the package has config
+    sections (Python), else nothing."""
+    if not idx.config_files:
+        return ""
+    return f"; {idx.config_usages} setting(s) and value(s) in {idx.config_files} config file(s)"
 
 
 def _headline(report: BumpReport) -> str:
@@ -336,9 +345,10 @@ def _text_header(report: BumpReport) -> list[str]:
     out = [
         f"upgrade-impact: {bump.label}",
         notes,
-        f"code: {idx.usages} usage(s) of {', '.join(idx.import_names) or bump.package} "
+        f"code: {idx.usages - idx.config_usages} usage(s) of "
+        f"{', '.join(idx.import_names) or bump.package} "
         f"in {idx.files_importing} file(s); "
-        f"{idx.files_scanned} {_LANGUAGE[bump.ecosystem]} file(s) scanned",
+        f"{idx.files_scanned} {_LANGUAGE[bump.ecosystem]} file(s) scanned" + _config_text(idx),
         _VERDICT_TEXT[report.verdict],
         _headline(report),
     ]
@@ -465,8 +475,9 @@ def _markdown_bumps(report: Report) -> list[str]:
             out.append(
                 f"Release notes: {', '.join(bump_report.notes_versions)} "
                 f"({', '.join(bump_report.notes_sources)}, {bump_report.notes_lines} lines). "
-                f"Code: {bump_report.index.usages} usage(s) in "
-                f"{bump_report.index.files_importing} file(s)."
+                f"Code: {bump_report.index.usages - bump_report.index.config_usages} "
+                f"usage(s) in {bump_report.index.files_importing} file(s)"
+                f"{_config_text(bump_report.index)}."
             )
             out.append("")
         if bump_report.results:

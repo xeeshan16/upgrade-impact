@@ -24,6 +24,7 @@ from upgrade_impact.guard import suspicious_lines
 from upgrade_impact.guides import with_guides
 from upgrade_impact.history import apply_history, with_history
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
+from upgrade_impact.index.pyconfig import index_config
 from upgrade_impact.index.python import import_names_for, index_repository
 from upgrade_impact.lockfiles import LOCKFILES
 from upgrade_impact.match import match_claims
@@ -454,6 +455,15 @@ def _index(
             names = import_names or import_names_for(bump.package)
             index = index_repository(code_root, names)
             usages, report.index = index.usages, index.stats
+            # Settings and values in the package's config sections: how pytest
+            # plugins, linters and type checkers are used without an import.
+            config = index_config(code_root, bump.package, names)
+            usages = [*usages, *config.usages]
+            report.index.config_files = len(config.files)
+            report.index.config_usages = len(config.usages)
+            report.index.usages += len(config.usages)
+            report.index.parse_errors += config.parse_errors
+            stage.set("config_usages", len(config.usages))
         else:
             names = import_names or [bump.package]
             js_index = index_js_repository(code_root, names)

@@ -208,6 +208,10 @@ class UsageKind(StrEnum):
     OPTION = "option"
     """A key of an options object built away from the call it is passed to; ``symbol``
     is the called API, ``keywords`` the one key, and ``via`` says how it gets there."""
+    CONFIG = "config"
+    """A line of a config file in a section the package reads (``[tool.ruff.lint]``,
+    ``[tool:pytest]``): a setting (``keywords`` holds its key) or one name-like value
+    of a setting (no keywords; the value is the symbol's last component)."""
 
 
 class Usage(BaseModel):
@@ -380,6 +384,12 @@ class IndexStats(BaseModel):
     usages: int = 0
     parse_errors: int = 0
     import_names: list[str] = Field(default_factory=list)
+    config_files: int = Field(
+        default=0, description="Config files with a section the package reads (Python)."
+    )
+    config_usages: int = Field(
+        default=0, description="Settings and values in those sections (counted in usages)."
+    )
 
 
 class DismissedLine(BaseModel):
