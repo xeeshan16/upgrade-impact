@@ -265,6 +265,13 @@ flowchart LR
    the line that writes each key, so "the `https` option was removed" points
    at `https: getHttpsConfig(),` in a config file that never imports the
    package. See [ADR 0007](docs/adr/0007-following-options-objects.md).
+   For a Python package, the config sections it reads are indexed too
+   (`[tool.ruff.lint]`, `[tool.pytest.ini_options]`, `[tool:pytest]`,
+   `[mypy]`, `ruff.toml`, `.flake8`, …; plugins read their host's section):
+   each setting at the line that writes it, and each name-like value
+   (`ANN101` in `select`, `--strict-markers` in `addopts`). So a removed
+   lint rule or a renamed setting reaches a project that never imports the
+   tool. See [ADR 0012](docs/adr/0012-config-files-as-usages.md).
    Virtualenvs, `node_modules`, `site-packages` and build output are skipped.
 5. **Matching.** A claim about a parameter only matches calls that pass it (or
    forward `**kwargs`); removed and renamed symbols match any use; behaviour
@@ -644,6 +651,37 @@ None of the 11 labelled fixes is a skew, so there is no recall gain to
 report here either. Finding the skew (reading and parsing the lock files)
 took at most 0.24 s per bump, for a pnpm lock file.
 
+### After 0.1.0: config files as usages (no model)
+
+pytest plugins, linters and type checkers are bumped far more often than
+they are imported, and they break a project through its config. Their
+config sections are now indexed (ADR 0012). Against home-assistant/supervisor
+at `6ebc26e` (run locally, no model; the release notes could not be fetched
+from the sandbox):
+
+```text
+$ upgrade-impact check --package ruff --from 0.7.4 --to 0.8.0 --ecosystem pypi --repo . --no-llm
+upgrade-impact: ruff 0.7.4 -> 0.8.0 (pypi)
+release notes: 0.8 from changelog (1 lines)
+code: 0 usage(s) of ruff in 0 file(s); 617 Python file(s) scanned; 123 setting(s) and value(s) in 1 config file(s)
+REVIEW: possible impact; read the matched lines
+```
+
+Before, that bump had no usages at all, so any verified claim settled as
+"not found". The 123 are 13 settings and 110 rule codes in `[tool.ruff]`
+sections; a claim only matches the ones it names (a test runs the whole
+pipeline with a scripted model on a "rules ANN101 and ANN102 were removed"
+note and gets "affected" at the `"ANN101",` line).
+
+**This is not measured on the dataset, because the dataset cannot measure
+it.** `upgrade-impact mine` keeps bumps whose package the code imports, so
+config-only tool bumps are not in it. On the dev split (`uv run python
+scripts/config_scan.py --split dev`), 3 of 61 PyPI bumps have a config
+section of the package (16 settings and values, all three labelled
+no-impact), no labelled fix is in a config file, and no config file failed
+to parse. A real-model run on a mined set of config-only bumps is on the
+roadmap.
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -735,6 +773,12 @@ on a span.
   and breaks in minor releases whose notes do not mention them are still not
   caught. Holding quiet majors costs clean bumps too: without a model, half
   of the dev split's clean "no impact" answers became "review".
+- Config files are read for Python packages only: JSON and JavaScript
+  configs (`tsconfig.json`, `package.json` tool keys, `.eslintrc*`, keys in
+  `jest.config.*` for a package not imported there) are not, nor are config
+  values that name another package (`plugins = ["pydantic.mypy"]` for a
+  pydantic bump), or settings a new version requires that the project does
+  not have yet (there is no line to point at).
 - Real-model numbers come from a 20-case held-out sample with a 7B local
   model on a CPU runner; a larger or hosted model has not been measured. The
   dataset's labels are what maintainers changed on the PR, which includes some

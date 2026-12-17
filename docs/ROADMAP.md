@@ -92,10 +92,21 @@ impact" trustworthy comes first.
   relative imports, and record each key at the line that writes it.
   *Done after 0.1.0 for JavaScript and TypeScript (ADR 0007); Python's
   `Client(**settings)` with `settings` built elsewhere is not followed yet.*
-- [ ] **Config files.** Index `pytest.ini`, `setup.cfg`, `pyproject.toml`
-  tool sections, `.babelrc`, `webpack.config.*`, `jest.config.*` and
-  `tsconfig.json`, so option renames in tools like pytest-asyncio and
-  webpack-dev-server reach the line that sets them.
+- [x] **Config files (Python).** Index `pytest.ini`, `setup.cfg`, `tox.ini`,
+  `pyproject.toml` tool sections and each tool's own file, so option
+  renames and removed lint rules reach the line that sets them.
+  *Done after 0.1.0 (ADR 0012): settings and name-like values of the
+  package's sections are `config` usages. The dataset cannot measure it
+  (mined bumps are of imported packages); on the dev split 3 of 61 PyPI
+  bumps have such a section and no labelled fix is a config file.*
+- [ ] **Config-only bumps, measured.** Mine Dependabot PRs for ruff, mypy,
+  pytest plugins and flake8 plugins whose follow-up commit edits a config
+  file (today `mine` keeps only bumps of imported packages), and run the
+  real-model eval on them.
+- [ ] **Config files (JavaScript and JSON).** `tsconfig.json`,
+  `package.json` tool keys (`jest`, `eslintConfig`, `prettier`, `babel`),
+  `.babelrc`, `.eslintrc*` and keys of `jest.config.*` for a package not
+  imported there; JSON needs a line-aware reader.
 - [ ] **Cross-module instance types.** Resolve an instance created in one
   module and used in another (`client = httpx.Client()` in `deps.py`, used in
   `routes.py`).

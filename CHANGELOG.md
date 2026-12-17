@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Python config files are indexed: `pyproject.toml` `[tool.<name>...]`,
+  `setup.cfg`, `tox.ini` and each tool's own file (`ruff.toml`,
+  `pytest.ini`, `mypy.ini`, `.flake8`, `.coveragerc`, `.isort.cfg`,
+  `pylintrc`). For the bumped package's sections (plugins read their host's
+  section), each setting and each name-like value is a `config` usage at
+  the line that writes it. A removal or rename that names a setting or a
+  value (a lint rule in `select`) is affected there; other kinds are
+  possible and reviewed; a changed default never matches an explicit
+  setting. Snippets are redacted. Reports count config settings
+  separately. `scripts/config_scan.py` measures the index's reach over a
+  dataset split. ADR 0012.
+
 - npm deep imports are checked against the files each version actually
   ships. When the code imports a path both versions' `exports` allow (no
   map, a `*` pattern or a folder key), the two versions' tarballs are
@@ -73,6 +85,11 @@ All notable changes to this project are documented here. The format follows
   than once in a file are not followed. ADR 0007.
 
 ### Fixed
+
+- README.md was 31 MB: a scripted edit replaced an empty string and put the
+  new "What I'd do next" paragraph between every character of the file.
+  Restored exactly, and `tests/test_docs.py` now fails on oversized docs,
+  repeated paragraphs or a README that does not start with its title.
 
 - A deprecated folder mapping in `exports` (`"./scss/": "./scss/"`) now
   resolves `./scss/main.scss` to that file, not to the folder (ADR 0011).

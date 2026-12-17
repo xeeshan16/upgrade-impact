@@ -835,3 +835,50 @@ Measured (locally, registry and index only, no model):
 
 Verified locally: ruff, ruff format, mypy strict (src and tests), the full
 test suite, 595 tests (20 new).
+
+## Maintenance — 2026-12-17: config files as usages, and a broken README
+
+Why: CI was green on main in all three finished repositories. Reading this
+repository first showed that README.md on main was 31 MB (489,567 lines):
+the 2026-12-14 documentation commit replaced an empty string, which put the
+new "What I'd do next" paragraph between every character of the file, and
+GitHub stopped rendering it. That came first. The feature work is the
+roadmap's "config files" item, Python side: a ruff, mypy or pytest-plugin
+bump in a project that never imports the tool had no usages at all, so a
+verified removal claim settled as "no impact".
+
+Built:
+
+- The README restored exactly: splitting the damaged file on the inserted
+  paragraph gives back the 807-line text, with that paragraph then put in
+  the place it was meant to replace. `tests/test_docs.py` fails on docs over
+  300 KB, a repeated prose paragraph, or a README that does not start with
+  its title; it fails on `98922ab` and passes now. Pushed on its own first.
+- `index/pyconfig.py`: reads `pyproject.toml`, `setup.cfg`, `tox.ini` and
+  each tool's own file, keeps the sections the bumped package reads
+  (plugins read their host's), and records settings and name-like values
+  as `config` usages at their lines. TOML keys are kept only when `tomllib`
+  agrees; strings of several plain words give no values; snippets are
+  redacted. Matching rules in `match.py`; the pipeline adds config usages
+  for PyPI bumps; reports count them separately. ADR 0012.
+- `scripts/config_scan.py`: the index's reach over a dataset split, no
+  model.
+- Found on real input while building: the first version took every word
+  of supervisor's log format and marker descriptions as values (128 ruff
+  usages, 33 for pytest-asyncio, most of them words like `the`); strings
+  of several words now need each word to look like a code, flag or
+  identifier (123 and 13).
+
+Measured (locally, no model):
+
+- home-assistant/supervisor at `6ebc26e`: ruff 13 settings + 110 rule
+  codes, pytest and its plugins 13, mypy 9; httpx and pylint's own
+  repositories parse with no errors. The `check --no-llm` output is in the
+  README. Release notes could not be fetched from the sandbox.
+- Dev split, all 61 PyPI bumps: 3 have a config section of the package
+  (16 settings and values, all three labelled no-impact), no labelled fix
+  is a config file, 0 parse errors. The dataset only holds bumps of
+  imported packages, so it cannot show a recall gain; a mined set of
+  config-only bumps is now a roadmap item. The test split was not scored.
+- Not measured with a model: no real config-break PR was verified in time
+  to add to the real-model demo.
