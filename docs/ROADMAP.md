@@ -107,9 +107,18 @@ impact" trustworthy comes first.
   `package.json` tool keys (`jest`, `eslintConfig`, `prettier`, `babel`),
   `.babelrc`, `.eslintrc*` and keys of `jest.config.*` for a package not
   imported there; JSON needs a line-aware reader.
-- [ ] **Cross-module instance types.** Resolve an instance created in one
+- [x] **Cross-module instance types.** Resolve an instance created in one
   module and used in another (`client = httpx.Client()` in `deps.py`, used in
   `routes.py`).
+  *Done after 0.1.0 (ADR 0013) for module-level instances and annotated
+  factories, by name, as a module and through barrels. On the dev split it
+  adds 13 usages in 5 bumps, all correct by hand, and reaches no labelled
+  fix line (README).*
+- [ ] **Instances on objects of other modules.** `api.http.get()` where
+  `Api.__init__` sets `self.http = httpx.Client()` in another module, and
+  generator dependencies (`AsyncIterator[httpx.AsyncClient]` with FastAPI's
+  `Depends`). Needs class attribute types exported next to module-level
+  names.
 - [ ] **Release notes from more places**: GitHub's compare view for packages
   with no releases and no CHANGELOG (fall back to commit subjects with
   `BREAKING` / `!:` markers, clearly labelled as weaker evidence), and

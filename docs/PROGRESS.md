@@ -882,3 +882,50 @@ Measured (locally, no model):
   config-only bumps is now a roadmap item. The test split was not scored.
 - Not measured with a model: no real config-break PR was verified in time
   to add to the real-model demo.
+
+## Maintenance — 2026-12-21: instances shared between modules
+
+Why: CI was green on main in all three finished repositories. The roadmap
+says making "no impact" trustworthy comes first, and one way it was earned
+wrongly is a layout most applications use: a client created once at module
+level and imported everywhere. The file that calls `client.get(...)` never
+mentions the package, so it was not even parsed, and a verified claim
+about those calls found nothing.
+
+Built:
+
+- `index/python.py`: modules export their module-level instances of
+  package classes and their top-level functions annotated to return one;
+  importers bind them by name, as a module (`from app import deps`,
+  `import app.deps as d`) and through barrels, hop by hop up to three
+  hops. The usage's `via` names the defining line, so the match reason
+  and the review prompt explain why a line that never names the package
+  is a candidate. ADR 0013.
+- Found while measuring: the first version doubled indexing time on the
+  dev split (96 s to 182 s) by re-reading whole files each round and
+  parsing every file that mentioned `utils` or `deps`. Rounds now read
+  module-level statements only, and a file is parsed only when an import
+  statement names a sharing module: 95.5 s, same usages. Pushed as its
+  own commit.
+- `scripts/reach_scan.py`: how many labelled fix lines and files the code
+  index reaches over a split, and how many usages came through another
+  module, without a model.
+- Tests: by-name, module and barrel imports, factories (sync and async,
+  string annotations), the hop limit, names that are not package
+  instances, the import-line filter, and the whole pipeline with a
+  scripted model, which now answers "review" at the call in `routes.py`
+  where it answered "no impact". They fail on the previous code.
+
+Measured (locally, no model):
+
+- Dev split, 61 PyPI bumps: 6,416 usages instead of 6,403; the 13 new ones
+  are in 5 uriyyo/fastapi-pagination bumps (`Request.url` and
+  `Response.headers` through the library's `request()` and `response()`
+  helpers, `Faker.name` through a shared `faker = Faker()`), all correct
+  on a hand check. Labelled fix lines reached: 5 of 106 before and after;
+  impact bumps with a reached line: 4 of 12 before and after. The missed
+  fixes are in files that do not use the bumped package, so this is reach,
+  not a recall gain. The test split was not scored.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), the full
+test suite (656 tests; 7 new index tests).

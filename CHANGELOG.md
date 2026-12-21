@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Python instances shared between modules are followed. A module-level
+  instance (`client = httpx.AsyncClient()`), or a top-level function
+  annotated to return a package class (`def get_client() ->
+  httpx.AsyncClient`), is bound in every module that imports it: by name
+  (`from .deps import client`), as a module (`from app import deps`,
+  `import app.deps as d`) and through barrels that re-import it, up to three
+  hops. Calls on it are usages whose `via` names the defining line, which
+  the match reason and the review prompt show. Indexing time is unchanged
+  on the dev split. `scripts/reach_scan.py` measures how many labelled fix
+  lines and files the index reaches over a split. ADR 0013.
+
 - Python config files are indexed: `pyproject.toml` `[tool.<name>...]`,
   `setup.cfg`, `tox.ini` and each tool's own file (`ruff.toml`,
   `pytest.ini`, `mypy.ini`, `.flake8`, `.coveragerc`, `.isort.cfg`,

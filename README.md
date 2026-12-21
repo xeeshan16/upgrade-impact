@@ -257,7 +257,13 @@ flowchart LR
 4. **Code.** Python files are parsed with `ast`: `import httpx as h` then
    `h.AsyncClient(timeout=5)` is a call to `httpx.AsyncClient` with keyword
    `timeout`, and `c = httpx.Client()` makes `c.get(url)` a call to
-   `httpx.Client.get`. JavaScript and TypeScript are parsed with tree-sitter:
+   `httpx.Client.get`. That also works across modules: a client created at
+   module level in `app/deps.py`, or returned by an annotated factory
+   (`def get_client() -> httpx.AsyncClient`), makes `client.get(...)` a call
+   in every module that imports it (`from .deps import client`,
+   `from app import deps`, barrels), with the defining line in the match.
+   See [ADR 0013](docs/adr/0013-instances-shared-between-modules.md).
+   JavaScript and TypeScript are parsed with tree-sitter:
    `axios.get(url, { timeout: 5 })` passes `timeout`, `<QueryClientProvider
    client={qc}>` passes `client`, `require` and barrel re-exports are followed.
    Options built elsewhere and passed by name (`new WebpackDevServer(config)`,
@@ -682,6 +688,38 @@ no-impact), no labelled fix is in a config file, and no config file failed
 to parse. A real-model run on a mined set of config-only bumps is on the
 roadmap.
 
+### After 0.1.0: instances shared between modules (no model)
+
+Applications create a client once and import it everywhere
+(`client = httpx.AsyncClient()` in `app/deps.py`, `from .deps import
+client` in `routes.py`). `routes.py` never mentions `httpx`, so its calls
+were not usages and a claim about them found nothing. Module-level
+instances and annotated factories are now followed into the modules that
+import them (ADR 0013). A test runs the whole pipeline with a scripted model
+on that layout and an "`allow_redirects` is now `follow_redirects`" note:
+the bump used to settle as "no impact"; it is now "review" at
+`app/routes.py:5`, with `client is the httpx.AsyncClient imported from
+app/deps.py:3` in the match and in the review prompt.
+
+On the dev split (`uv run python scripts/reach_scan.py --split dev`, run
+locally, no model, 61 PyPI bumps):
+
+| | before | after |
+|---|---|---|
+| usages found | 6,403 | 6,416 |
+| found through another module's instance or factory | 0 | 13 (5 bumps) |
+| impact bumps with a labelled fix line on a usage | 4 of 12 | 4 of 12 |
+| labelled fix files with a usage | 12 of 29 | 12 of 29 |
+| index time, all 61 snapshots | 96.1 s | 95.5 s |
+
+All 13 new usages are in uriyyo/fastapi-pagination (`fastapi.Request.url`
+and `fastapi.Response.headers` through the library's `request()` and
+`response()` helpers, `faker.Faker.name` through a `faker = Faker()` in
+`tests/utils.py`) and all 13 are correct on a hand check. **They reach no
+labelled fix line:** the dev split's missed fixes are in files that do not
+use the bumped package, so this is reach and precision, not a recall gain.
+The test split was not scored.
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -796,9 +834,12 @@ on a span.
 - Grouped-PR parsing is tested on Dependabot's and Renovate's body formats,
   not yet run on a real grouped PR (the mined dataset has none).
 
-- Instance types are inferred within one file and without flow analysis: an
-  instance created in one module and used in another is not resolved, and a
-  name rebound to something else keeps the first class.
+- Instance types are inferred without flow analysis, so a name rebound to
+  something else keeps the first class. Across modules, module-level
+  instances and annotated factories are followed (three hops); instances
+  kept on another module's object (`api.http.get()` with `self.http` set in
+  `Api.__init__`), unannotated factories and generator dependencies
+  (`AsyncIterator[httpx.AsyncClient]`) are not.
 - Deep imports are checked against the tarballs as written: `typesVersions`
   and `browser` field redirects are not followed (such a path is then not
   found in the start version either, so nothing is reported), Sass
