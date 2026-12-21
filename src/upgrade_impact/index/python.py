@@ -7,6 +7,14 @@ resolved when the instance's class is visible in the same file:
 ``c = httpx.Client()`` / ``with httpx.Client() as c`` / ``def f(c: httpx.Client)``
 make ``c.get(url)`` a call to ``httpx.Client.get``. Local modules that re-export
 package names (``from .compat import Client``) are followed one hop.
+
+Instances shared between modules are followed too: when ``app/deps.py`` has
+``client = httpx.AsyncClient()`` at module level, or a top-level
+``def get_client() -> httpx.AsyncClient``, then ``from app.deps import client``,
+``from app import deps`` (``deps.client.get``) and ``c = get_client()`` in
+another module make its method calls package calls, with the defining line in
+``via``. Modules that import such a name at top level re-export it (barrels),
+and chains of modules are followed up to ``MAX_SHARE_HOPS`` deep.
 """
 
 from __future__ import annotations
@@ -49,6 +57,7 @@ SKIP_DIRS = frozenset(
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 20_000
 MAX_SNIPPET = 200
+MAX_SHARE_HOPS = 3
 
 # Distributions whose import name differs from the project name.
 KNOWN_IMPORT_NAMES: dict[str, list[str]] = {
@@ -179,6 +188,34 @@ def _target_key(node: ast.expr) -> str | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class _Shared:
+    """A module-level instance of a package class, or a top-level function
+    annotated to return one, that other modules can import."""
+
+    symbol: str
+    factory: bool
+    path: str
+    line: int
+
+
+Shared = Mapping[str, Mapping[str, _Shared]]
+
+
+def _top_level(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    """Module-level statements, including those under ``if`` and ``try``."""
+    for node in body:
+        yield node
+        if isinstance(node, ast.If):
+            yield from _top_level(node.body)
+            yield from _top_level(node.orelse)
+        elif isinstance(node, ast.Try | ast.TryStar):
+            for block in (node.body, node.orelse, node.finalbody):
+                yield from _top_level(block)
+            for handler in node.handlers:
+                yield from _top_level(handler.body)
+
+
 @dataclass(slots=True)
 class _FileIndexer:
     path: str
@@ -190,6 +227,10 @@ class _FileIndexer:
     instances: dict[str, tuple[str, str]] = field(default_factory=dict)
     # Local functions whose return annotation is a package class.
     returns: dict[str, str] = field(default_factory=dict)
+    # Where imported factories are defined, for ``via``.
+    factory_origin: dict[str, str] = field(default_factory=dict)
+    # Shared objects imported by plain name, which this module re-exports.
+    imported_shared: dict[str, _Shared] = field(default_factory=dict)
     usages: list[Usage] = field(default_factory=list)
 
     def snippet(self, line: int) -> str:
@@ -223,23 +264,55 @@ class _FileIndexer:
             )
         )
 
+    @property
+    def binds_anything(self) -> bool:
+        return bool(self.aliases or self.instances or self.returns)
+
     def collect_imports(
-        self, tree: ast.AST, local_exports: Mapping[str, Mapping[str, tuple[str, str]]]
+        self,
+        tree: ast.AST,
+        local_exports: Mapping[str, Mapping[str, tuple[str, str]]],
+        shared: Shared | None = None,
     ) -> None:
+        shared = shared or {}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                self._import(node)
+                self._import(node, shared)
             elif isinstance(node, ast.ImportFrom):
                 module = _absolute_module(self.path, node)
                 if module is None:
                     continue
                 if node.level == 0 and _shares_root(module, self.prefixes):
                     self._import_from(node, module)
-                elif module in local_exports:
+                    continue
+                if module in local_exports:
                     self._import_reexport(node, module, local_exports[module])
+                for alias in node.names:
+                    local = alias.asname or alias.name
+                    if module in shared and alias.name in shared[module]:
+                        self._share(local, shared[module][alias.name])
+                    elif (submodule := f"{module}.{alias.name}") in shared:
+                        # from app import deps; deps.client.get(...)
+                        for name, obj in shared[submodule].items():
+                            self._share(f"{local}.{name}", obj)
 
-    def _import(self, node: ast.Import) -> None:
+    def _share(self, key: str, obj: _Shared) -> None:
+        where = f"{obj.path}:{obj.line}"
+        if "." not in key:
+            self.imported_shared[key] = obj
+        if obj.factory:
+            self.returns[key] = obj.symbol
+            self.factory_origin[key] = f"{key}() defined at {where}"
+        else:
+            self.instances[key] = (obj.symbol, f"{key} is the {obj.symbol} imported from {where}")
+
+    def _import(self, node: ast.Import, shared: Shared) -> None:
         for alias in node.names:
+            if alias.asname and alias.name in shared:
+                # import app.deps as deps; deps.client.get(...)
+                for name, obj in shared[alias.name].items():
+                    self._share(f"{alias.asname}.{name}", obj)
+                continue
             if not _shares_root(alias.name, self.prefixes):
                 continue
             if alias.asname:
@@ -309,22 +382,32 @@ class _FileIndexer:
         qualified = ".".join([base, *parts])
         return (qualified, via) if _within(qualified, self.prefixes) else ("", None)
 
-    def _instance_of(self, value: ast.expr | None) -> str | None:
+    def _instance_of(self, value: ast.expr | None) -> tuple[str, str] | None:
+        """The package class a call creates, and where that is known from
+        (empty unless the call is to a factory imported from another module)."""
         if isinstance(value, ast.Await):
             value = value.value
         if not isinstance(value, ast.Call):
             return None
         symbol, _ = self.resolve(value.func, through_instance=False)
         if symbol and _looks_like_class(symbol):
-            return symbol
-        if isinstance(value.func, ast.Name) and value.func.id in self.returns:
-            return self.returns[value.func.id]
+            return symbol, ""
+        func = value.func
+        key: str | None = None
+        if isinstance(func, ast.Name):
+            key = func.id
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            key = f"{func.value.id}.{func.attr}"
+        if key is not None and key in self.returns:
+            origin = self.factory_origin.get(key)
+            return self.returns[key], f" ({origin})" if origin else ""
         return None
 
-    def _bind(self, target: ast.expr, symbol: str, how: str, line: int) -> None:
+    def _bind(self, target: ast.expr, made: tuple[str, str], how: str, line: int) -> None:
         key = _target_key(target)
         if key is not None:
-            self.instances[key] = (symbol, f"{key} {how} {symbol} at line {line}")
+            symbol, origin = made
+            self.instances[key] = (symbol, f"{key} {how} {symbol} at line {line}{origin}")
 
     def _annotated_class(self, annotation: ast.expr | None) -> str | None:
         target = _annotation_target(annotation)
@@ -361,7 +444,9 @@ class _FileIndexer:
                 for target in node.targets:
                     self._bind(target, made, "=", node.lineno)
         elif isinstance(node, ast.AnnAssign):
-            made = self._instance_of(node.value) or self._annotated_class(node.annotation)
+            made = self._instance_of(node.value)
+            if made is None and (annotated := self._annotated_class(node.annotation)):
+                made = (annotated, "")
             if made:
                 self._bind(node.target, made, "is", node.lineno)
         elif isinstance(node, ast.With | ast.AsyncWith):
@@ -369,6 +454,40 @@ class _FileIndexer:
                 made = self._instance_of(item.context_expr)
                 if made and item.optional_vars is not None:
                     self._bind(item.optional_vars, made, "is a", node.lineno)
+
+    def shared_objects(self, tree: ast.Module) -> dict[str, _Shared]:
+        """Module-level names other modules can import an instance from: call
+        after ``collect_imports`` and ``collect_instances``."""
+        found: dict[str, _Shared] = {}
+        for node in _top_level(tree.body):
+            if isinstance(node, ast.ImportFrom):
+                # Barrels: ``from .deps import client`` in ``app/__init__.py``.
+                for alias in node.names:
+                    local = alias.asname or alias.name
+                    if local in self.imported_shared:
+                        found[local] = self.imported_shared[local]
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if made := self._annotated_class(node.returns):
+                    found[node.name] = _Shared(made, True, self.path, node.lineno)
+            elif isinstance(node, ast.Assign | ast.AnnAssign):
+                found.update(self._shared_assignment(node))
+        return found
+
+    def _shared_assignment(self, node: ast.Assign | ast.AnnAssign) -> dict[str, _Shared]:
+        if isinstance(node, ast.Assign):
+            targets, instance = node.targets, self._instance_of(node.value)
+        else:
+            targets = [node.target]
+            instance = self._instance_of(node.value)
+            if instance is None and (annotated := self._annotated_class(node.annotation)):
+                instance = (annotated, "")
+        if instance is None:
+            return {}
+        return {
+            target.id: _Shared(instance[0], False, self.path, node.lineno)
+            for target in targets
+            if isinstance(target, ast.Name)
+        }
 
     def collect_usages(self, tree: ast.AST) -> None:
         parents: dict[int, ast.AST] = {}
@@ -483,6 +602,45 @@ def _read_sources(
     return parsed, others
 
 
+def _parse_wanted(
+    others: list[tuple[str, str]],
+    names: set[str],
+    parsed: dict[str, tuple[str, ast.Module]],
+    stats: IndexStats,
+) -> list[tuple[str, str]]:
+    """Parse the files that may import one of ``names``; return the rest."""
+    if not names:
+        return others
+    rest: list[tuple[str, str]] = []
+    for relative, source in others:
+        if "import" in source and any(n in source for n in names):
+            if (tree := _parse(source, relative, stats)) is not None:
+                parsed[relative] = (source, tree)
+        else:
+            rest.append((relative, source))
+    return rest
+
+
+def _shared_objects(
+    parsed: Mapping[str, tuple[str, ast.Module]],
+    prefixes: tuple[str, ...],
+    local_exports: Mapping[str, Mapping[str, tuple[str, str]]],
+    shared: Shared,
+) -> dict[str, dict[str, _Shared]]:
+    """Module key -> the instances and factories that module defines at top level."""
+    found: dict[str, dict[str, _Shared]] = {}
+    for relative, (_, tree) in parsed.items():
+        indexer = _FileIndexer(path=relative, lines=[], prefixes=prefixes)
+        indexer.collect_imports(tree, local_exports, shared)
+        if not indexer.binds_anything:
+            continue
+        indexer.collect_instances(tree)
+        if objects := indexer.shared_objects(tree):
+            for key in _module_keys(relative):
+                found[key] = objects
+    return found
+
+
 def index_repository(root: Path, import_names: Iterable[str]) -> PythonIndex:
     prefixes = tuple(dict.fromkeys(import_names))
     stats = IndexStats(import_names=list(prefixes))
@@ -495,17 +653,23 @@ def index_repository(root: Path, import_names: Iterable[str]) -> PythonIndex:
             for key in _module_keys(relative):
                 local_exports[key] = {k: (v, relative) for k, v in exports.items()}
     names = {n for exports in local_exports.values() for n in exports}
-    for relative, source in others:
-        wanted = names and "import" in source and any(n in source for n in names)
-        if wanted and (other := _parse(source, relative, stats)) is not None:
-            parsed[relative] = (source, other)
+    others = _parse_wanted(others, names, parsed, stats)
+
+    # Instances and factories shared between modules, followed hop by hop.
+    shared: dict[str, dict[str, _Shared]] = {}
+    for _ in range(MAX_SHARE_HOPS):
+        found = _shared_objects(parsed, prefixes, local_exports, shared)
+        if found == shared:
+            break
+        shared = found
+        others = _parse_wanted(others, {k.rsplit(".", 1)[-1] for k in shared}, parsed, stats)
 
     usages: list[Usage] = []
     for relative in sorted(parsed):
         source, tree = parsed[relative]
         indexer = _FileIndexer(path=relative, lines=source.splitlines(), prefixes=prefixes)
-        indexer.collect_imports(tree, local_exports)
-        if indexer.aliases:
+        indexer.collect_imports(tree, local_exports, shared)
+        if indexer.binds_anything:
             indexer.collect_instances(tree)
             indexer.collect_usages(tree)
         if indexer.usages:
