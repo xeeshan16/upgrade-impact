@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -270,12 +271,12 @@ class _FileIndexer:
 
     def collect_imports(
         self,
-        tree: ast.AST,
+        nodes: Iterable[ast.AST],
         local_exports: Mapping[str, Mapping[str, tuple[str, str]]],
         shared: Shared | None = None,
     ) -> None:
         shared = shared or {}
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, ast.Import):
                 self._import(node, shared)
             elif isinstance(node, ast.ImportFrom):
@@ -456,10 +457,18 @@ class _FileIndexer:
                     self._bind(item.optional_vars, made, "is a", node.lineno)
 
     def shared_objects(self, tree: ast.Module) -> dict[str, _Shared]:
-        """Module-level names other modules can import an instance from: call
-        after ``collect_imports`` and ``collect_instances``."""
+        """Module-level names other modules can import an instance from.
+
+        Only module-level statements are read: call after ``collect_imports``
+        of the module-level imports."""
+        statements = list(_top_level(tree.body))
+        for node in statements:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and (
+                made := self._annotated_class(node.returns)
+            ):
+                self.returns.setdefault(node.name, made)
         found: dict[str, _Shared] = {}
-        for node in _top_level(tree.body):
+        for node in statements:
             if isinstance(node, ast.ImportFrom):
                 # Barrels: ``from .deps import client`` in ``app/__init__.py``.
                 for alias in node.names:
@@ -621,6 +630,34 @@ def _parse_wanted(
     return rest
 
 
+def _parse_importers(
+    others: list[tuple[str, str]],
+    modules: set[str],
+    parsed: dict[str, tuple[str, ast.Module]],
+    stats: IndexStats,
+) -> list[tuple[str, str]]:
+    """Parse the files with an import statement that names one of ``modules``
+    (last components of module names, such as ``deps``); return the rest.
+
+    A plain substring test would parse every file that says ``utils``."""
+    if not modules:
+        return others
+    name = "|".join(sorted(re.escape(m) for m in modules))
+    statement = re.compile(
+        rf"^[ \t]*(?:from[ \t]+[\w.]*\b(?:{name})\b[\w.]*[ \t]+import\b"
+        rf"|import[ \t][^\n]*\b(?:{name})\b"
+        rf"|from[ \t]+[\w.]+[ \t]+import[ \t]*(?:\([^)]*|[^\n(]*)\b(?:{name})\b)",
+        re.MULTILINE,
+    )
+    rest: list[tuple[str, str]] = []
+    for relative, source in others:
+        if statement.search(source) and (tree := _parse(source, relative, stats)) is not None:
+            parsed[relative] = (source, tree)
+        else:
+            rest.append((relative, source))
+    return rest
+
+
 def _shared_objects(
     parsed: Mapping[str, tuple[str, ast.Module]],
     prefixes: tuple[str, ...],
@@ -631,10 +668,9 @@ def _shared_objects(
     found: dict[str, dict[str, _Shared]] = {}
     for relative, (_, tree) in parsed.items():
         indexer = _FileIndexer(path=relative, lines=[], prefixes=prefixes)
-        indexer.collect_imports(tree, local_exports, shared)
+        indexer.collect_imports(_top_level(tree.body), local_exports, shared)
         if not indexer.binds_anything:
             continue
-        indexer.collect_instances(tree)
         if objects := indexer.shared_objects(tree):
             for key in _module_keys(relative):
                 found[key] = objects
@@ -662,13 +698,13 @@ def index_repository(root: Path, import_names: Iterable[str]) -> PythonIndex:
         if found == shared:
             break
         shared = found
-        others = _parse_wanted(others, {k.rsplit(".", 1)[-1] for k in shared}, parsed, stats)
+        others = _parse_importers(others, {k.rsplit(".", 1)[-1] for k in shared}, parsed, stats)
 
     usages: list[Usage] = []
     for relative in sorted(parsed):
         source, tree = parsed[relative]
         indexer = _FileIndexer(path=relative, lines=source.splitlines(), prefixes=prefixes)
-        indexer.collect_imports(tree, local_exports, shared)
+        indexer.collect_imports(ast.walk(tree), local_exports, shared)
         if indexer.binds_anything:
             indexer.collect_instances(tree)
             indexer.collect_usages(tree)

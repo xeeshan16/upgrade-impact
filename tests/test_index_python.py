@@ -375,3 +375,23 @@ def test_a_renamed_parameter_reaches_a_client_shared_between_modules(tmp_path: P
     # The review step is told where the instance comes from.
     review_prompt = chat.requests[1][-1].content
     assert "client is the httpx.AsyncClient imported from app/deps.py:3" in review_prompt
+
+
+def test_only_files_importing_a_sharing_module_are_parsed(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            "app/__init__.py": "",
+            "app/deps.py": "import httpx\n\nclient = httpx.Client()\n",
+            "app/multi.py": "from app import (\n    other,\n    deps,\n)\n\ndeps.client.close()\n",
+            # Mentions deps and imports something, but not the deps module.
+            "app/notes.py": "import os\n\n# see deps for the client\n",
+            "app/broken.py": "from app.deps import client\nclient.get(\n",
+        },
+    )
+    index = index_repository(tmp_path, ["httpx"])
+    assert {(u.path, u.symbol) for u in index.usages if u.kind == UsageKind.CALL} == {
+        ("app/deps.py", "httpx.Client"),
+        ("app/multi.py", "httpx.Client.close"),
+    }
+    assert index.stats.parse_errors == 1  # broken.py was parsed, notes.py was not
