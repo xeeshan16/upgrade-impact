@@ -123,7 +123,8 @@ upgrade-impact check --package httpx --from 0.27.2 --to 0.28.1
 git diff main -- requirements.txt | upgrade-impact check -
 ```
 
-`--format markdown` writes a table for a PR comment or job summary;
+`--format markdown` writes a table for a job summary (`upgrade-impact comment`
+posts it on the PR, see below);
 `--format json` writes the full report. `--no-llm` skips the model and shows
 which release notes were found and where the package is used.
 
@@ -149,7 +150,7 @@ docker run --rm -v "$PWD:/work" -e GITHUB_TOKEN \
 Copy [examples/workflows/upgrade-impact.yml](examples/workflows/upgrade-impact.yml)
 to `.github/workflows/`. On every Dependabot or Renovate PR it writes the
 report to the job summary, puts a warning on each affected line and a notice on
-each possible one, and can fail the check:
+each possible one, can keep one PR comment up to date, and can fail the check:
 
 ```yaml
 - uses: actions/checkout@v4
@@ -162,6 +163,7 @@ each possible one, and can fail the check:
     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # or OPENAI_API_KEY, Azure, base-url
   with:
     fail-on: affected        # never (default), affected, review or unknown
+    comment: on-impact       # false (default), true or on-impact
 - run: echo "${{ steps.impact.outputs.verdict }}"
 ```
 
@@ -174,9 +176,25 @@ each possible one, and can fail the check:
 | `no-llm` | `false` | never call a model |
 | `fail-on` | `never` | `affected`, `review`, `unknown` |
 | `annotate` | `true` | line annotations |
+| `comment` | `false` | `true`: post the report as a PR comment and edit that comment on re-runs; `on-impact`: the same, but a clean bump gets no new comment |
 
 Outputs: `verdict` (`affected`, `review`, `unknown`, `no-impact`, or `error`),
-`affected-lines`, `packages` and `report-json` (path to the full report).
+`affected-lines`, `packages`, `report-json` (path to the full report) and
+`comment-url`.
+
+The comment needs `pull-requests: write` in the workflow's `permissions`.
+A workflow that Dependabot triggers gets a read-only token unless its
+`permissions` raise it, and one that a fork's PR triggers cannot write at
+all; when GitHub refuses, the step logs a warning and keeps its verdict. The
+comment quotes release notes and code, so before posting, mentions
+(`@octokit/...`) and issue references (`#123`, `owner/repo#123`, links to
+issues and PRs) outside code spans are neutralised: the comment notifies no
+one and adds no "mentioned this" event to upstream issues (ADR 0014). Re-runs
+find the comment by a marker on its first line, among comments by the token's
+own account (by a bot, for the Actions token, which cannot say whose it is).
+Outside Actions, `upgrade-impact comment <PR URL> --report
+report.json` does the same with `GITHUB_TOKEN`, and `--dry-run` prints the
+body without calling GitHub.
 Workflows that Dependabot triggers do not see repository secrets, so add the
 API key as a Dependabot secret too, or point `base-url` at a model server you
 run. With no model configured the action says so and runs the no-model check
@@ -821,8 +839,9 @@ on a span.
   model on a CPU runner; a larger or hosted model has not been measured. The
   dataset's labels are what maintainers changed on the PR, which includes some
   unrelated cleanup and misses fixes that landed in later PRs (ADR 0003).
-- The Action writes the job summary and annotations; it does not post a PR
-  comment yet.
+- The PR comment is a single comment per PR: two workflows (or a matrix)
+  that run the action on the same PR edit the same comment, so the last one
+  to finish wins.
 - The time budget is checked between stages: a stage already running
   finishes (each model call is bounded by `UPGRADE_IMPACT_TIMEOUT_S`).
 - Secret redaction is pattern-based (known token formats and secret-named

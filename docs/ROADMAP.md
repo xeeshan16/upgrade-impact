@@ -126,8 +126,14 @@ impact" trustworthy comes first.
 
 ## Where developers work
 
-- [ ] **PR comment from the Action**, updated in place on re-runs, as an
+- [x] **PR comment from the Action**, updated in place on re-runs, as an
   opt-in input (`comment: true`), next to the job summary and annotations.
+  *Done after 0.1.0 (ADR 0014): `comment: true` or `on-impact`, and the
+  `upgrade-impact comment` command; mentions and issue references from the
+  notes are neutralised so the comment pings no one.*
+- [ ] **A comment per directory or matrix job.** Two jobs that run the
+  action on one PR (a monorepo with two manifests) edit the same comment;
+  a `comment-key` input added to the marker would give each its own.
 - [ ] **`upgrade-impact fix`**: for affected lines, ask the model for a patch
   restricted to those lines, apply it to a worktree and run the project's tests;
   keep only patches that pass (the MCP server already gives a coding agent

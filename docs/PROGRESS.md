@@ -929,3 +929,48 @@ Measured (locally, no model):
 
 Verified locally: ruff, ruff format, mypy strict (src and tests), the full
 test suite (656 tests; 7 new index tests).
+
+## Maintenance — 2026-12-24: the report as a PR comment
+
+The roadmap's first "where developers work" item. Reviewers of bump PRs read
+the conversation, not the checks tab, and the action only wrote the job
+summary and annotations.
+
+- `upgrade-impact comment <PR URL> --report report.json` posts the Markdown
+  report as one comment and edits it on re-runs; `--when impact` posts
+  nothing for a clean bump but keeps an earlier comment current;
+  `--dry-run` prints the body. The action's `comment` input (`false`,
+  `true`, `on-impact`) runs it after the check and sets `comment-url`.
+  ADR 0014.
+- Untrusted text is neutralised before posting. The report quotes release
+  notes and code, and in a comment `@octokit/...`, `@pytest.fixture` or a
+  contributor's handle notifies someone, while `#123`, `owner/repo#123` and
+  issue or PR links add "mentioned this" events to upstream issues. Outside
+  code spans these get a zero-width space, and issue links go through
+  `redirect.github.com`.
+- The comment is found again by a marker on its first line, only among
+  comments by the token's own account (by a bot, for the Actions token), so
+  a person who pastes the marker does not get their comment overwritten.
+  A POST is never retried blindly: after a lost reply the comments are
+  listed again and the existing one is edited, so a retry never leaves two.
+- A read-only token (Dependabot without raised `permissions`, a fork's PR)
+  is a warning that names `pull-requests: write`; the step keeps the
+  check's exit code.
+- Bodies are cut below GitHub's 65,536-character limit at a line, closing
+  any `<details>` the cut left open.
+- Tests: neutralising (mentions, team handles, cross-repo references,
+  `GH-`, issue links, code spans, fenced blocks, emails, HTML entities,
+  escaped backticks), the body and its limit, comment ownership, create,
+  edit, unchanged, impact mode, a lost POST reply, a 502 on PATCH, a 403,
+  the CLI, and the action's shell step with a stub CLI (input mapping,
+  output, warning, exit code kept).
+- CI renders the comment for the real fastapi-pagination Dependabot PR on
+  every push as a dry run (nothing is posted to a repository this project
+  does not own), fails if anything in it would still notify or
+  cross-reference, and uploads the body as an artifact.
+
+Verified locally: ruff, ruff format, mypy strict (src and tests), the full
+test suite (682 tests: 24 new, and the doc guards on the new ADR). A local `check --no-llm` of httpx 0.27.2 →
+0.28.0 read the real changelog and `comment --dry-run` rendered it. Posting
+for real was not tried: this project's CI token is read-only and the only
+real bump PRs it runs on belong to other repositories.

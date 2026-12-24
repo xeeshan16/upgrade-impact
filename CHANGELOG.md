@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- PR comments. `upgrade-impact comment <PR URL> --report report.json` posts
+  a check's report as one comment and edits that comment on re-runs
+  (`--when impact` skips clean bumps, `--dry-run` prints the body); the
+  action's `comment` input (`false`, `true`, `on-impact`) runs it and sets
+  the `comment-url` output. Mentions and issue references from release notes
+  and code are neutralised so the comment notifies no one and adds no
+  cross-reference to upstream issues; only the token's own (or, for the
+  Actions token, a bot's) marked comment is edited; a lost reply to the
+  POST never leaves two comments; a read-only token is a warning that names
+  `pull-requests: write`, never a failed step. ADR 0014.
+
 - Python instances shared between modules are followed. A module-level
   instance (`client = httpx.AsyncClient()`), or a top-level function
   annotated to return a package class (`def get_client() ->
