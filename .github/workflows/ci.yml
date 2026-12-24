@@ -130,6 +130,28 @@ jobs:
           assert ("tests/conftest.py", 271) in hits, sorted(hits)
           print("ok")
           PY
+      - name: the PR comment for that report (dry run, nothing is posted)
+        env:
+          REPORT: ${{ steps.impact.outputs.report-json }}
+        run: |
+          "$UPGRADE_IMPACT_BIN" comment "$PR" --report "$REPORT" --dry-run > comment.md
+          "$UPGRADE_IMPACT_PY" - comment.md <<'PY'
+          import sys
+          from upgrade_impact.comment import MARKER, MAX_BODY_CHARS, neutralise
+          body = open(sys.argv[1], encoding="utf-8").read()
+          assert body.startswith(MARKER + "\n"), body[:200]
+          assert len(body) <= MAX_BODY_CHARS, len(body)
+          rest = body[len(MARKER) + 1 :]
+          # Nothing left that would notify someone or cross-reference an issue.
+          assert neutralise(rest) == rest
+          assert "tests/conftest.py:271" in body
+          print(f"ok: {len(body)} characters, {body.count(chr(0x200B))} neutralised references")
+          PY
+          mkdir -p reports && cp comment.md reports/pr-comment.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: action-pr-comment
+          path: reports/pr-comment.md
       - name: fail-on review fails the step
         id: gate
         continue-on-error: true

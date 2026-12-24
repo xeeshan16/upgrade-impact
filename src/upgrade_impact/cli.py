@@ -1,4 +1,5 @@
-"""Command-line interface: ``upgrade-impact check <PR URL | diff file | ->``."""
+"""Command-line interface: ``upgrade-impact check <PR URL | diff file | ->``, ``comment``,
+``mine``, ``eval`` and ``mcp``."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from packaging.utils import canonicalize_name
 
 from upgrade_impact import __version__
 from upgrade_impact.bump import BumpError
+from upgrade_impact.comment import When, comment_body, run_url, upsert_comment
 from upgrade_impact.config import PROVIDERS, ConfigError, load_settings
 from upgrade_impact.eval.dataset import (
     Case,
@@ -29,7 +31,7 @@ from upgrade_impact.eval.report import render_summary
 from upgrade_impact.eval.runner import check_gate, load_gate, run_eval
 from upgrade_impact.eval.systems import ImportGrep, NaivePrompt, SymbolGrep, System, UpgradeImpact
 from upgrade_impact.mcp_server import Services, roots_from, serve_stdio
-from upgrade_impact.models import Bump, Ecosystem
+from upgrade_impact.models import Bump, Ecosystem, Report
 from upgrade_impact.pipeline import (
     CheckError,
     Target,
@@ -148,6 +150,35 @@ def _add_check(sub: Any) -> None:
     check.add_argument("-v", "--verbose", action="store_true", help="log progress to stderr")
 
 
+def _add_comment(sub: Any) -> None:
+    comment = sub.add_parser(
+        "comment",
+        help="post a check's JSON report on the pull request, editing the same comment on re-runs",
+        description=(
+            "Reads the report that 'check --json-out' wrote and posts it as one comment on "
+            "PR_URL, or edits the comment an earlier run left. Needs GITHUB_TOKEN (or "
+            "GH_TOKEN) with pull-requests: write. Mentions and issue references in release "
+            "notes and code are neutralised so the comment notifies no one."
+        ),
+    )
+    comment.add_argument("pr_url", help="the pull request the report is about")
+    comment.add_argument(
+        "--report", type=Path, required=True, help="JSON report from 'check --json-out'"
+    )
+    comment.add_argument(
+        "--when",
+        choices=[w.value for w in When],
+        default=When.ALWAYS.value,
+        help=(
+            "always (default), or impact: only for affected, review or unknown verdicts "
+            "(a comment an earlier run left is still kept current)"
+        ),
+    )
+    comment.add_argument(
+        "--dry-run", action="store_true", help="print the comment body and call no API"
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="upgrade-impact",
@@ -157,6 +188,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     _add_check(sub)
+    _add_comment(sub)
 
     mine = sub.add_parser(
         "mine",
@@ -354,6 +386,39 @@ def _check(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _comment(args: argparse.Namespace) -> int:
+    ref = parse_pr_url(args.pr_url)
+    if ref is None:
+        raise CheckError(f"not a GitHub pull request URL: {args.pr_url}")
+    if not args.report.is_file():
+        raise CheckError(f"{args.report} does not exist")
+    try:
+        report = Report.model_validate_json(args.report.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise CheckError(f"{args.report} is not an upgrade-impact JSON report: {exc}") from exc
+    body = comment_body(report, link=run_url(os.environ))
+    if args.dry_run:
+        sys.stdout.write(body)
+        return EXIT_OK
+    token = token_from_env(os.environ)
+    if not token:
+        raise CheckError("commenting needs a token in GITHUB_TOKEN or GH_TOKEN")
+    settings = load_settings()
+    github = GitHubClient(
+        api_url=settings.github_api_url, raw_url=settings.github_raw_url, token=token
+    )
+    try:
+        result = upsert_comment(github, ref, body, verdict=report.verdict, when=When(args.when))
+    finally:
+        github.close()
+    where = f": {result.url}" if result.url else " (no impact found, and no earlier comment)"
+    print(f"upgrade-impact: comment {result.action}{where}", file=sys.stderr)
+    # stdout carries only the URL, for scripts (the action's comment-url output).
+    if result.url:
+        print(result.url)
+    return EXIT_OK
+
+
 def _progress(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
@@ -531,7 +596,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         stream=sys.stderr,
     )
-    commands = {"check": _check, "mine": _mine, "eval": _eval, "mcp": _mcp}
+    commands = {"check": _check, "comment": _comment, "mine": _mine, "eval": _eval, "mcp": _mcp}
     telemetry = configure_telemetry(os.environ)
     try:
         return commands[args.command](args)

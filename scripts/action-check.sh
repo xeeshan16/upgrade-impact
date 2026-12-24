@@ -47,6 +47,27 @@ elif [ -n "${INPUT_PROVIDER:-}" ]; then
   args+=(--provider "$INPUT_PROVIDER")
 fi
 
+# The PR comment is opt-in, and never decides the step's result: a read-only token
+# (fork PRs, Dependabot without raised permissions) gets a warning instead.
+post_comment() {
+  local when
+  case "${INPUT_COMMENT:-false}" in
+    false | "") return 0 ;;
+    true | always) when=always ;;
+    on-impact) when=impact ;;
+    *)
+      echo "::warning title=upgrade-impact::comment must be false, true or on-impact (got '${INPUT_COMMENT}'); not commenting"
+      return 0
+      ;;
+  esac
+  local url
+  if url=$("$UPGRADE_IMPACT_BIN" comment "$source" --report "$report" --when "$when"); then
+    if [ -n "$url" ]; then echo "comment-url=$url" >> "$GITHUB_OUTPUT"; fi
+  else
+    echo "::warning title=upgrade-impact::could not comment on the pull request (the log above says why); the job summary has the report"
+  fi
+}
+
 set +e
 "$UPGRADE_IMPACT_BIN" "${args[@]}"
 code=$?
@@ -65,6 +86,7 @@ print(f"affected-lines={report.affected_lines()}")
 print(f"packages={len(report.bumps)}")
 PY
   echo "report-json=$report" >> "$GITHUB_OUTPUT"
+  post_comment
 else
   echo "verdict=error" >> "$GITHUB_OUTPUT"
 fi

@@ -1,7 +1,9 @@
-"""Read-only GitHub access: pull requests, releases, raw files and source tarballs.
+"""GitHub access: pull requests, releases, raw files and source tarballs.
 
 Uses ``GITHUB_TOKEN`` (or ``GH_TOKEN``) when set; public repositories work
-without one, within GitHub's unauthenticated rate limit.
+without one, within GitHub's unauthenticated rate limit. The only writes are
+the opt-in pull request comment (``upgrade-impact comment``): creating and
+editing one issue comment.
 """
 
 from __future__ import annotations
@@ -149,6 +151,86 @@ class GitHubClient:
                 status=response.status_code,
             )
         return response.json()
+
+    def _write(self, method: str, path: str, payload: Mapping[str, Any]) -> Any:
+        """POST or PATCH ``payload``. A PATCH is retried like a GET; a POST is never
+        retried here, because a lost reply may still have created the comment (the
+        caller looks before it tries again)."""
+        url = f"{self._api}{path}"
+        attempts = self._max_retries + 1 if method == "PATCH" else 1
+        response: httpx.Response | None = None
+        for attempt in range(attempts):
+            try:
+                response = self._client.request(method, url, json=payload, headers=self._auth(url))
+            except httpx.HTTPError as exc:
+                if attempt == attempts - 1:
+                    raise GitHubError(f"{method} {url} failed: {exc}") from exc
+                self._sleep(min(8.0, 0.5 * 2**attempt))
+                continue
+            if response.status_code not in RETRYABLE or attempt == attempts - 1:
+                break
+            self._sleep(min(8.0, 0.5 * 2**attempt))
+        assert response is not None
+        if response.status_code in (401, 403, 404):
+            hint = (
+                "; the token needs `pull-requests: write` (a workflow that Dependabot "
+                "triggers gets a read-only token unless its `permissions` raise it; one "
+                "that a fork's PR triggers cannot write at all)"
+                if self._token
+                else "; set GITHUB_TOKEN"
+            )
+            raise GitHubError(
+                f"{method} {url} returned HTTP {response.status_code}{hint}",
+                status=response.status_code,
+            )
+        if response.status_code >= 400:
+            raise GitHubError(
+                f"{method} {url} returned HTTP {response.status_code}: {response.text[:200]}",
+                status=response.status_code,
+            )
+        return response.json()
+
+    def authenticated_login(self) -> str | None:
+        """The login the token belongs to, or ``None`` when GitHub will not say (an
+        Actions or App installation token cannot read ``/user``)."""
+        if not self._token:
+            return None
+        try:
+            data = self._json("/user")
+        except GitHubError:
+            return None
+        login = data.get("login") if isinstance(data, dict) else None
+        return login if isinstance(login, str) else None
+
+    def issue_comments(self, ref: PullRef, *, max_pages: int = 10) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for page in range(1, max_pages + 1):
+            batch = self._json(
+                f"/repos/{ref.slug}/issues/{ref.number}/comments",
+                params={"per_page": 100, "page": page},
+            )
+            if not isinstance(batch, list) or not batch:
+                break
+            out.extend(item for item in batch if isinstance(item, dict))
+            if len(batch) < 100:
+                break
+        return out
+
+    def create_issue_comment(self, ref: PullRef, body: str) -> dict[str, Any]:
+        data = self._write(
+            "POST", f"/repos/{ref.slug}/issues/{ref.number}/comments", {"body": body}
+        )
+        if not isinstance(data, dict):
+            raise GitHubError("unexpected comment payload")
+        return data
+
+    def update_issue_comment(self, ref: PullRef, comment_id: int, body: str) -> dict[str, Any]:
+        data = self._write(
+            "PATCH", f"/repos/{ref.slug}/issues/comments/{comment_id}", {"body": body}
+        )
+        if not isinstance(data, dict):
+            raise GitHubError("unexpected comment payload")
+        return data
 
     def pull_request(self, ref: PullRef) -> dict[str, Any]:
         data = self._json(f"/repos/{ref.slug}/pulls/{ref.number}")

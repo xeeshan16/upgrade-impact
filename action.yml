@@ -1,8 +1,8 @@
 name: Upgrade Impact
 description: >-
   For a Dependabot or Renovate PR, find the breaking changes in the release notes, the
-  lines of your code they reach, and cite both; writes the job summary, annotations
-  and a JSON report.
+  lines of your code they reach, and cite both; writes the job summary, annotations,
+  a JSON report and, if asked, one PR comment kept up to date.
 author: Zeeshan Imdad
 branding:
   icon: package
@@ -65,6 +65,15 @@ inputs:
     description: Add a warning on each affected code line and a notice on each possible one.
     required: false
     default: "true"
+  comment:
+    description: >-
+      Post the report as a comment on the pull request and edit that same comment on
+      re-runs: "false" (default), "true", or "on-impact" (only for affected, review or
+      unknown; a comment left by an earlier run is still kept current). Needs
+      `pull-requests: write` in the workflow's permissions. A refused comment is a
+      warning, never a failed step.
+    required: false
+    default: "false"
   python:
     description: Python interpreter to install upgrade-impact with (3.11 or newer).
     required: false
@@ -83,6 +92,9 @@ outputs:
   packages:
     description: Number of package bumps checked.
     value: ${{ steps.check.outputs.packages }}
+  comment-url:
+    description: URL of the PR comment, when the comment input posted or edited one.
+    value: ${{ steps.check.outputs.comment-url }}
 
 runs:
   using: composite
@@ -115,6 +127,7 @@ runs:
         INPUT_NO_LLM: ${{ inputs.no-llm }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_ANNOTATE: ${{ inputs.annotate }}
+        INPUT_COMMENT: ${{ inputs.comment }}
         UPGRADE_IMPACT_MAX_SECONDS: ${{ inputs.max-seconds }}
         UPGRADE_IMPACT_CACHE_DIR: ${{ runner.temp }}/upgrade-impact-cache
       run: bash "$GITHUB_ACTION_PATH/scripts/action-check.sh"
