@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The runtime floor is the lowest version the project runs or tests on, not
+  only what its manifest declares: `.nvmrc`, `.node-version`,
+  `.python-version`, `.tool-versions`, Heroku's `runtime.txt`, the root
+  Dockerfile's `FROM node:` / `FROM python:` and every `node-version` /
+  `python-version` of a GitHub Actions job that installs the project's
+  dependencies (matrix lists, `include`, `exclude` and `env` references
+  resolved; values read as written, so `3.10` stays 3.10). A pin or CI
+  version is read as its release line (`22` is the newest 22.x). With a
+  declared floor this is never more lenient. The report's `runtime` gains
+  `kind` and `checked`; a requirement a place does not meet gets a
+  `notice` annotation on that line; `require()` of an ES module uses the
+  same floor. PR downloads (`v4`) and eval snapshots (`snapshots-v4`) keep
+  these files; mined labels do not change. `scripts/runtime_scan.py`
+  compares the floors over a split. ADR 0015.
+
 - PR comments. `upgrade-impact comment <PR URL> --report report.json` posts
   a check's report as one comment and edits that comment on re-runs
   (`--when impact` skips clean bumps, `--dry-run` prints the body); the

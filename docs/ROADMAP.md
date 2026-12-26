@@ -161,9 +161,16 @@ impact" trustworthy comes first.
 - [ ] **good first issue**: resolve version ranges in titles such as
   `>=0.27,<0.29` to the upper bound when the manifest diff is missing (today
   they resolve to the lower bound).
-- [ ] **good first issue**: read `.nvmrc`, `.python-version` and the CI
+- [x] **good first issue**: read `.nvmrc`, `.python-version` and the CI
   matrix as extra evidence for the runtime floor (only the root manifest is
-  read today).
+  read today). *Done after 0.1.0 (ADR 0015), with `.tool-versions`, the
+  Dockerfile and only CI jobs that install dependencies.*
+- [ ] **good first issue**: read the runtime from GitLab CI (`image:
+  node:20`), `mise.toml` and Volta's `volta.node` the same way
+  (`src/upgrade_impact/runtime_pins.py`).
+- [ ] **Local composite actions in CI jobs.** A job that installs its
+  dependencies inside `uses: ./.github/actions/setup` does not count today;
+  read the action's `action.yml` steps the same way.
 - [ ] **good first issue**: add more token formats to the secret redaction
   (`src/upgrade_impact/redact.py`) with a test per format.
 - [ ] **good first issue**: `--format sarif`, so affected lines show up in

@@ -331,9 +331,13 @@ flowchart LR
 7. **Earning "no impact".** A note line that reads like a breaking change and
    that no claim cites holds the bump at "review", because small models skip
    lines. Such a line can leave that list three ways: it is a section heading;
-   it is a runtime drop ("Drop support for Node.js 18") that the project's
-   declared floor (`engines.node`, `requires-python`, `python_requires`)
-   already meets, which is checked by code and cites the manifest line; or a
+   it is a runtime drop ("Drop support for Node.js 18") that the lowest
+   runtime the project names already meets: its declared floor
+   (`engines.node`, `requires-python`, `python_requires`), its `.nvmrc` /
+   `.python-version` / `.tool-versions`, its Dockerfile's `FROM` and the
+   versions its CI jobs install dependencies on
+   ([ADR 0015](docs/adr/0015-runtimes-the-project-runs-and-tests-on.md)),
+   which is checked by code and cites that line; or a
    second, focused model reading (20 lines per call) quotes the line and says
    it does not change the package's API, and the line names nothing your code
    uses from the package. A "yes" in that reading becomes a claim like any
@@ -738,6 +742,50 @@ labelled fix line:** the dev split's missed fixes are in files that do not
 use the bumped package, so this is reach and precision, not a recall gain.
 The test split was not scored.
 
+### After 0.1.0: runtimes the project runs and tests on (no model)
+
+A runtime drop was settled from the manifest alone. expressjs/express
+declares `"node": ">= 18"` but runs its `legacy` workflow on Node 16 and 17
+for every pull request, so "drop Node 16" was "not affected" there; and an
+application with no `engines` but an `.nvmrc` got "the project declares no
+node version". The floor is now the lowest version any of those places
+names, counting only CI jobs that install the project's dependencies
+(ADR 0015). The `notice` annotation lands on the line to change.
+
+On a real snapshot (PrefectHQ/prefect at `d8919a8`, run locally, `check
+--no-llm`, eventsource 3.0.7 → 4.0.0 as a probe; prefect does not use
+eventsource), the note line that used to stay unclaimed is now ruled out:
+
+```text
+[ruled out] 1 breaking-looking note line(s) do not reach code that uses the package:
+  N4 (4.0.0): - Drop support for Node.js v18, as it is end-of-life.  [runtime: the project declares no node version, but your .nvmrc pins node 22.13.0, which already meets node > 18]
+```
+
+`scripts/runtime_scan.py` (run locally, no model, no release notes) compares
+each bump's floor, before and after, with the bumped version's own published
+requirement (`engines.node` / `Requires-Python`) as a stand-in for a note
+line:
+
+| | dev (120 bumps) | test (139 bumps, held out) |
+|---|---|---|
+| bumps with a declared floor | 97 | 106 |
+| of which the verdict changed | 0 | 1 (meets → does not meet) |
+| bumps without one | 23 | 33 |
+| of which now have a floor | 12 (11 meet, 1 does not) | 17 (all meet) |
+| repositories with CI / pin / image versions | 18 / 5 / 5 of 24 | 22 / 6 / 6 of 29 |
+
+The one held-out change is octokit/core.js: `>= 18` declared, and its
+`update-prettier` workflow runs `npm ci` on Node 16, which vite's `^18 ||
+^20 || >=22` does not allow. The dev "does not meet" is apify/crawlee's
+release workflow testing Node 18 against file-type's `>=20`. **The first dev
+run counted every CI job and changed 15 verdicts, most of them wrong**
+(govuk-frontend's Node 4 and 8 jobs only `npm install -g` an old Sass;
+fastapi-pagination's `runtime.txt` is a Netlify docs pin), so the rule now
+counts only jobs that install dependencies and Heroku-style `runtime.txt`.
+That rule was set on the dev split before the test split was scanned once.
+The dataset's labels come from code fixes, not runtime breakage, so this
+measures the floor, not recall.
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -873,8 +921,10 @@ on a span.
   an extension point, not built yet.
 - The second reading's guard is lexical: a ruled-out line that describes a
   change to something your code uses without naming it can get through. The
-  runtime check reads only the root manifest (not `.nvmrc`, CI matrices or
-  workspace packages).
+  runtime check reads the root manifest, version files, the root Dockerfile
+  and GitHub Actions workflows; not GitLab CI, `mise.toml`, Volta, workspace
+  packages' `engines`, or a job whose dependencies are installed inside a
+  local composite action.
 - Deprecation history is read only for removal lines that say what they remove
   was deprecated and name it in backticks, from the 30 releases before the bump.
   Which side of a notice is the replacement is decided lexically ("use",

@@ -974,3 +974,65 @@ test suite (682 tests: 24 new, and the doc guards on the new ADR). A local `chec
 0.28.0 read the real changelog and `comment --dry-run` rendered it. Posting
 for real was not tried: this project's CI token is read-only and the only
 real bump PRs it runs on belong to other repositories.
+
+## Maintenance — 2026-12-26: runtimes the project runs and tests on
+
+Why: CI was green on main in all three finished repositories. The runtime
+check is one of the ways a bump earns "no impact" (ADR 0004), and it read
+only the root manifest. Running the new reader on real repositories first
+showed both failure modes: expressjs/express declares `>= 18` and tests
+Node 16 and 17 in `legacy.yml` on every pull request, and 23 of the dev
+split's 120 bumps had no declared floor at all. This was the roadmap's
+`.nvmrc` / `.python-version` / CI-matrix item.
+
+Built:
+
+- `runtime_pins.py`: version files (`.nvmrc`, `.node-version`,
+  `.python-version`, `.tool-versions`, Heroku's `runtime.txt`), the root
+  Dockerfile's `FROM node:` / `FROM python:`, and every `node-version` /
+  `python-version` input in `.github/workflows`, with matrix lists,
+  `include`, single-key `exclude` and `env` references resolved. Values come
+  from the YAML node tree, so `3.10` is not 3.1 and every value keeps its
+  line.
+- `project_floor` returns the lowest of all of them (the manifest wins a
+  tie) with the others attached; `declared_floor` is the old manifest-only
+  floor. A pin or CI version is a release line (`22` is the newest 22.x),
+  so it meets `>= 22.12`; a manifest's `>=22` does not. The `require()` of
+  an ES module check (ADR 0008) uses the same rule.
+- Reports: `runtime.kind` and `runtime.checked` (every place, as
+  `path:line (kind: value)`), reasons in the words of each kind, and a
+  `notice` annotation on the line that names a runtime the bump drops.
+- PR downloads keep the files (`v4` key) and eval snapshots too
+  (`snapshots-v4`); the miner still ignores them as labels.
+- `scripts/runtime_scan.py`: both floors over a split, compared with the
+  bumped version's published `engines.node` / `Requires-Python`.
+- ADR 0015.
+
+Found on real input while building:
+
+- The first dev-split scan counted every CI job and changed 15 verdicts.
+  Reading them: alphagov/govuk-frontend sets up Node 4 and 8 only to
+  `npm install -g` an old Sass and Node 12.18 to `require.resolve` its built
+  package, and uriyyo/fastapi-pagination's `runtime.txt` says `3.8` for a
+  Netlify docs build while it requires Python >= 3.10. Jobs now count only
+  if they install the project's dependencies, and `runtime.txt` only in
+  Heroku's `python-3.x` form. After that, 0 of the 97 dev bumps with a
+  declared floor changed.
+
+Measured (locally, no model, no release notes):
+
+- Dev split: 97 with a declared floor, 0 changed; 12 of the 23 without one
+  now have a floor (11 meet the published requirement, 1 does not: apify/
+  crawlee's release workflow on Node 18 against file-type's `>=20`).
+- Test split, scanned once after the rule was fixed: 1 of 106 changed
+  (octokit/core.js runs `npm ci` on Node 16 in `update-prettier.yml`; vite
+  needs 18); 17 of 33 without a declared floor now have one, all meeting
+  the requirement.
+- PrefectHQ/prefect at `d8919a8`, `check --no-llm` with eventsource
+  3.0.7 → 4.0.0 as a probe: "Drop support for Node.js v18" moved from
+  unclaimed (2 lines, main) to ruled out by `.nvmrc` 22.13.0 (1 line).
+- Not measured: answers with a model. The dataset's labels are code fixes,
+  so it has no runtime-breakage labels to score recall on.
+
+Verified locally: ruff, ruff format, mypy strict and the full suite (893
+tests; 211 new, most of them parametrised cases).
