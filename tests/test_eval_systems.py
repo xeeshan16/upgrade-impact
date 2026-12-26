@@ -216,6 +216,10 @@ def test_prediction_modes() -> None:
         ("static/app.min.js", False),
         ("node_modules/x/index.js", False),
         ("README.md", False),
+        (".nvmrc", True),
+        (".github/workflows/ci.yml", True),
+        ("Dockerfile", True),
+        ("docker/Dockerfile", False),
     ],
 )
 def test_is_source(path: str, source: bool) -> None:

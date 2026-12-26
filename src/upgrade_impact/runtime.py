@@ -11,6 +11,13 @@ This module reads the declared floor (``engines.node`` in ``package.json``;
 note line states, and compares them at the precision the note uses: dropping
 "Node 18" means every 18.x, so a floor of ``>=18.17`` is still affected.
 
+The declared floor is not the only evidence. Version files, the Dockerfile and
+the CI matrix say what the project runs and tests on (:mod:`.runtime_pins`),
+and the check uses the *lowest* version any of them names: a project that
+declares ``>= 20`` but still tests Node 18 in CI will break there, and an
+application with no ``engines`` but an ``.nvmrc`` of 22 has a floor after all.
+With a declared floor this is never more lenient than the floor alone.
+
 Everything here is deterministic and cites the manifest line it read.
 """
 
@@ -19,7 +26,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from upgrade_impact.models import (
@@ -51,6 +58,35 @@ class Floor:
     spec: str
     path: str
     line: int
+    # "declared" (a manifest), "pinned" (.nvmrc, .python-version ...), "image"
+    # (the Dockerfile) or "ci" (a workflow's node-version / python-version).
+    kind: str = "declared"
+    # The other places that name a version, when this is the lowest of several.
+    also: tuple[Floor, ...] = ()
+
+    @property
+    def open_ended(self) -> bool:
+        """A pin, image tag or CI input names a release line (``22`` is the newest
+        22.x); a manifest's specifier names its lowest release (``>=22`` is 22.0.0)."""
+        return self.kind != "declared"
+
+    def sort_key(self) -> tuple[int, ...]:
+        return _pad(self.version, 3, self.open_ended)
+
+    def says(self) -> str:
+        """What this place says, after "the project": "declares node >=18",
+        "tests node 16 in CI (.github/workflows/legacy.yml)"."""
+        spec = self.spec.strip()
+        if self.kind == "pinned":
+            return f"pins {self.runtime} {spec} in {self.path}"
+        if self.kind == "image":
+            return f"builds on {spec} in {self.path}"
+        if self.kind == "ci":
+            return f"tests {self.runtime} {spec} in CI ({self.path})"
+        return f"declares {self.runtime} {spec}"
+
+    def cite(self) -> str:
+        return f"{self.path}:{self.line} ({self.kind}: {self.spec.strip()})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,19 +107,26 @@ class Requirement:
         assert self.above is not None
         return f"{self.runtime} > {_fmt(self.above)}"
 
-    def satisfied_by(self, floor: tuple[int, ...]) -> bool:
+    def satisfied_by(self, floor: tuple[int, ...], *, open_ended: bool = False) -> bool:
+        """``open_ended``: ``floor`` names a release line, not its first release
+        (CI's ``node-version: 22`` installs the newest 22.x, so it meets ``>= 22.12``)."""
         if self.at_least is not None:
-            return _pad(floor, len(self.at_least)) >= self.at_least
+            return _pad(floor, len(self.at_least), open_ended) >= self.at_least
         assert self.above is not None
-        return floor[: len(self.above)] > self.above
+        return _pad(floor, len(self.above), open_ended) > self.above
 
 
 def _fmt(version: tuple[int, ...]) -> str:
     return ".".join(str(n) for n in version)
 
 
-def _pad(version: tuple[int, ...], size: int) -> tuple[int, ...]:
-    return (version + (0,) * size)[:size] if len(version) < size else version[:size]
+# Stands in for "the newest" in an open-ended version's missing parts.
+_NEWEST = 10**9
+
+
+def _pad(version: tuple[int, ...], size: int, open_ended: bool = False) -> tuple[int, ...]:
+    fill = _NEWEST if open_ended else 0
+    return (version + (fill,) * size)[:size] if len(version) < size else version[:size]
 
 
 def _tuple(text: str) -> tuple[int, ...]:
@@ -184,9 +227,28 @@ def _poetry_line(text: str) -> int:
     return 1
 
 
-def project_floor(root: Path, ecosystem: Ecosystem) -> Floor | None:
-    """The runtime floor the project at ``root`` declares, if it declares one."""
+def declared_floor(root: Path, ecosystem: Ecosystem) -> Floor | None:
+    """The runtime floor the project's manifest declares, if it declares one."""
     return _node_floor(root) if ecosystem == Ecosystem.NPM else _python_floor(root)
+
+
+def project_floor(root: Path, ecosystem: Ecosystem) -> Floor | None:
+    """The lowest runtime version the project at ``root`` declares, pins, builds
+    on or tests in CI, with the other places in ``also``; ``None`` when no
+    place names one. On a tie the manifest is the one cited."""
+    # Imported here: runtime_pins builds on this module's Floor.
+    from upgrade_impact.runtime_pins import runtime_pins  # noqa: PLC0415
+
+    declared = declared_floor(root, ecosystem)
+    evidence = [
+        *([declared] if declared is not None else []),
+        *runtime_pins(root, RUNTIME_NAMES[ecosystem]),
+    ]
+    if not evidence:
+        return None
+    lowest = min(evidence, key=Floor.sort_key)
+    others = tuple(floor for floor in evidence if floor is not lowest)
+    return replace(lowest, also=others)
 
 
 # -- what the notes require ------------------------------------------------------
@@ -245,8 +307,20 @@ def note_requirement(text: str, ecosystem: Ecosystem) -> Requirement | None:
     return None
 
 
+def _names(floor: Floor, *, still: bool) -> str:
+    """What one place says, in the words of its kind."""
+    runtime, spec = floor.runtime, floor.spec.strip()
+    if floor.kind == "pinned":
+        return f"your {floor.path} {'still pins' if still else 'pins'} {runtime} {spec}"
+    if floor.kind == "image":
+        return f"your {floor.path} {'still builds on' if still else 'builds on'} {spec}"
+    if floor.kind == "ci":
+        return f"your CI ({floor.path}) {'still tests' if still else 'tests'} {runtime} {spec}"
+    return f"your {floor.path} {'still allows' if still else 'requires'} {runtime} {spec}"
+
+
 def check_requirement(requirement: Requirement, floor: Floor | None) -> RuntimeCheck:
-    """Compare a note's requirement with the project's declared floor."""
+    """Compare a note's requirement with the lowest runtime the project names."""
     if floor is None:
         return RuntimeCheck(
             runtime=requirement.runtime,
@@ -255,20 +329,24 @@ def check_requirement(requirement: Requirement, floor: Floor | None) -> RuntimeC
             reason=f"the project declares no {requirement.runtime} version, so check which "
             "versions you support",
         )
-    ok = requirement.satisfied_by(floor.version)
-    declared = f"{floor.runtime} {floor.spec.strip()}"
-    reason = (
-        f"your {floor.path} requires {declared}, which already meets {requirement.describe()}"
-        if ok
-        else f"your {floor.path} still allows {declared}; the new version needs "
-        f"{requirement.describe()}"
-    )
+    ok = requirement.satisfied_by(floor.version, open_ended=floor.open_ended)
+    if ok:
+        reason = f"{_names(floor, still=False)}, which already meets {requirement.describe()}"
+        if floor.kind != "declared" and not any(f.kind == "declared" for f in floor.also):
+            reason = f"the project declares no {floor.runtime} version, but {reason}"
+        if floor.also:
+            places = sorted({f.path for f in floor.also})
+            reason += f"; so does every other version named in {', '.join(places)}"
+    else:
+        reason = f"{_names(floor, still=True)}; the new version needs {requirement.describe()}"
     return RuntimeCheck(
         runtime=requirement.runtime,
         required=requirement.describe(),
         declared=floor.spec.strip(),
         path=floor.path,
         line=floor.line,
+        kind=floor.kind,
+        checked=[f.cite() for f in (floor, *floor.also)],
         satisfied=ok,
         reason=reason,
     )

@@ -51,6 +51,7 @@ from upgrade_impact.runtime import (
     project_floor,
     runtime_dismissals,
 )
+from upgrade_impact.runtime_pins import is_runtime_file
 from upgrade_impact.skew import find_skew, skew_results
 from upgrade_impact.sources.github import (
     GitHubClient,
@@ -65,7 +66,8 @@ log = logging.getLogger(__name__)
 
 SOURCE_SUFFIXES = (".py", ".pyi", *JS_SUFFIXES)
 # What a PR's code download keeps: the source files, the manifests that declare
-# the runtime floor and the lock files (matched as name suffixes).
+# the runtime floor and the lock files (matched as name suffixes), plus the
+# version files, Dockerfile and workflows that name a runtime (is_runtime_file).
 DOWNLOAD_SUFFIXES = (*SOURCE_SUFFIXES, *MANIFEST_FILES, *LOCKFILES)
 
 
@@ -185,14 +187,15 @@ def resolve_code_root(
     ):
         return cwd, [f"using the local checkout in {cwd} for {target.pr.slug}"]
     ref = target.head_sha or f"refs/pull/{target.pr.number}/head"
-    # "v3": downloads made before manifests (v2) and lock files (v3) were kept lack them.
-    key = hashlib.sha256(f"v3|{target.pr.slug}@{ref}".encode()).hexdigest()[:16]
+    # "v4": downloads made before manifests (v2), lock files (v3) and runtime pins
+    # and workflows (v4) were kept lack them.
+    key = hashlib.sha256(f"v4|{target.pr.slug}@{ref}".encode()).hexdigest()[:16]
     dest = default_cache_dir(settings, env) / "repos" / f"{target.pr.owner}-{target.pr.repo}-{key}"
     marker = dest / ".complete"
     if not marker.exists():
         try:
             count = github.download_source(
-                target.pr.owner, target.pr.repo, ref, dest, DOWNLOAD_SUFFIXES
+                target.pr.owner, target.pr.repo, ref, dest, DOWNLOAD_SUFFIXES, also=is_runtime_file
             )
         except GitHubError as exc:
             raise CheckError(f"could not download the PR's code: {exc}") from exc

@@ -305,13 +305,23 @@ class ClaimStatus(StrEnum):
 
 
 class RuntimeCheck(BaseModel):
-    """A runtime-support change compared with the runtime the project declares."""
+    """A runtime-support change compared with the lowest runtime the project names
+    (its manifest, version files, Dockerfile or CI workflows)."""
 
     runtime: str = Field(description="node or python")
     required: str = Field(description="What the new version needs, e.g. 'node > 18'.")
-    declared: str | None = Field(default=None, description="The project's specifier.")
-    path: str | None = Field(default=None, description="Manifest the specifier came from.")
+    declared: str | None = Field(
+        default=None, description="The specifier or version at path:line (the lowest one)."
+    )
+    path: str | None = Field(default=None, description="File the lowest version came from.")
     line: int | None = None
+    kind: str | None = Field(
+        default=None, description="declared, pinned, image or ci: what kind of place path is."
+    )
+    checked: list[str] = Field(
+        default_factory=list,
+        description="Every place that names a runtime version, as 'path:line (kind: value)'.",
+    )
     satisfied: bool | None = Field(
         default=None, description="None when the project declares no runtime version."
     )

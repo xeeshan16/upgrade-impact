@@ -12,6 +12,7 @@ from upgrade_impact.lockfiles import LOCKFILES
 from upgrade_impact.models import Bump, Ecosystem, IndexStats, Usage
 from upgrade_impact.pipeline import SOURCE_SUFFIXES
 from upgrade_impact.runtime import MANIFEST_FILES
+from upgrade_impact.runtime_pins import is_runtime_file
 
 # Directories never worth exporting: vendored or generated code.
 _SKIP_PARTS = frozenset(
@@ -23,6 +24,8 @@ MAX_EXPORT_FILES = 20_000
 def is_source(path: str) -> bool:
     if path in MANIFEST_FILES:
         return True  # root manifests: the declared runtime floor
+    if is_runtime_file(path):
+        return True  # version files, the Dockerfile and workflows: runtimes in use
     if path.rsplit("/", 1)[-1] in LOCKFILES:  # lock files: version skew
         return not any(part in _SKIP_PARTS for part in path.split("/")[:-1])
     if not path.endswith(SOURCE_SUFFIXES) or path.endswith((".min.js", ".d.ts")):
@@ -33,8 +36,8 @@ def is_source(path: str) -> bool:
 def ensure_snapshot(git: Git, cache_dir: Path, repo: str, sha: str) -> Path:
     """Export the source files (plus root manifests and lock files) of ``repo`` at
     ``sha``, cached by commit. ``snapshots-v2`` added the manifests, ``v3`` the lock
-    files."""
-    dest = cache_dir / "snapshots-v3" / repo.replace("/", "__") / sha
+    files, ``v4`` the runtime version files, Dockerfile and workflows."""
+    dest = cache_dir / "snapshots-v4" / repo.replace("/", "__") / sha
     marker = dest / ".complete"
     if marker.exists():
         return dest

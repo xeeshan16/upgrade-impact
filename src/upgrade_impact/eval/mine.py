@@ -34,6 +34,7 @@ from upgrade_impact.eval.dataset import Case, Label, LabelFile, LabelHunk, split
 from upgrade_impact.eval.git import Commit, Git, GitError, Hunk, clone
 from upgrade_impact.eval.snapshot import ensure_snapshot, is_source, package_usages
 from upgrade_impact.models import Bump, Ecosystem
+from upgrade_impact.runtime_pins import is_runtime_file
 from upgrade_impact.versions import Ver
 
 log = logging.getLogger(__name__)
@@ -96,7 +97,9 @@ def looks_generated(hunks: Sequence[Hunk]) -> bool:
 
 
 def _code_paths(paths: Sequence[str]) -> list[str]:
-    return [p for p in paths if is_source(p) and not NON_CODE.search(p)]
+    # Runtime files (``.nvmrc``, workflows ...) are exported for the floor, but a
+    # fix that only edits them is not a code label: the dataset predates them.
+    return [p for p in paths if is_source(p) and not NON_CODE.search(p) and not is_runtime_file(p)]
 
 
 @dataclass(slots=True)

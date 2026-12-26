@@ -167,3 +167,10 @@ def test_sample_per_label_is_stable(mined: list[Case]) -> None:
     assert sorted(c.label for c in picked) == [Label.IMPACT, Label.NO_IMPACT]
     assert [c.id for c in sample_per_label(list(reversed(mined)), 1)] == [c.id for c in picked]
     assert len(sample_per_label(mined, 5)) == 3
+
+
+def test_runtime_files_are_not_code_labels() -> None:
+    from upgrade_impact.eval.mine import _code_paths
+
+    paths = ["src/app.py", ".nvmrc", ".github/workflows/ci.yml", "Dockerfile", "package.json"]
+    assert _code_paths(paths) == ["src/app.py"]

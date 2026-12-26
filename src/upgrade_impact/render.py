@@ -176,7 +176,7 @@ def _runtime(result: ClaimResult) -> str | None:
 
 
 def _dismissed_text(item: DismissedLine) -> str:
-    who = "declared runtime" if item.by == "runtime" else "second reading"
+    who = "runtime" if item.by == "runtime" else "second reading"
     return f"N{item.line.n} ({item.line.version}): {item.line.text.strip()}  [{who}: {item.reason}]"
 
 
@@ -582,7 +582,8 @@ def _command(level: str, message: str, *, title: str, path: str | None, line: in
 
 def render_annotations(report: Report) -> str:
     """GitHub Actions workflow commands: a ``warning`` on every affected code line,
-    a ``notice`` on every possible one, each naming the claim and its note line.
+    a ``notice`` on every possible one, each naming the claim and its note line,
+    and a ``notice`` on the line naming a runtime version the bump drops.
     Paths are relative to the analysed repository root, which in a workflow is
     the checkout, so they land on the PR's files."""
     warnings: list[str] = []
@@ -591,6 +592,18 @@ def render_annotations(report: Report) -> str:
     for bump_report in report.ordered():
         bump = bump_report.bump
         for result in bump_report.results:
+            check = result.runtime
+            if check is not None and check.satisfied is False and check.path and check.line:
+                # A runtime the new version drops: a notice on the line that names it
+                # (the manifest, .nvmrc, the Dockerfile or a CI matrix entry).
+                key = (bump.package, check.path, check.line)
+                if key not in seen:
+                    seen.add(key)
+                    title = f"{bump.package} {bump.to_version}: needs {check.required}"
+                    message = f"{result.claim.summary}\nruntime: {check.reason}"
+                    notices.append(
+                        _command("notice", message, title=title, path=check.path, line=check.line)
+                    )
             if result.status not in (ClaimStatus.AFFECTED, ClaimStatus.POSSIBLE):
                 continue
             if _imports_only(result):

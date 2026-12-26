@@ -278,9 +278,17 @@ class GitHubClient:
         return response.text
 
     def download_source(
-        self, owner: str, repo: str, ref: str, dest: Path, suffixes: Iterable[str]
+        self,
+        owner: str,
+        repo: str,
+        ref: str,
+        dest: Path,
+        suffixes: Iterable[str],
+        *,
+        also: Callable[[str], bool] | None = None,
     ) -> int:
-        """Extract the files with these suffixes from the repository tarball at ``ref``.
+        """Extract the files with these suffixes (or whose repository-relative path
+        ``also`` accepts) from the repository tarball at ``ref``.
 
         Returns the number of files written. Only regular files with safe relative
         paths are extracted; the tarball's top-level directory is stripped.
@@ -294,13 +302,18 @@ class GitHubClient:
             )
         if len(response.content) > MAX_TARBALL_BYTES:
             raise GitHubError(f"{owner}/{repo}@{ref} is larger than {MAX_TARBALL_BYTES} bytes")
-        return extract_source(response.content, dest, suffixes)
+        return extract_source(response.content, dest, suffixes, also)
 
     def close(self) -> None:
         self._client.close()
 
 
-def extract_source(data: bytes, dest: Path, suffixes: Iterable[str]) -> int:
+def extract_source(
+    data: bytes,
+    dest: Path,
+    suffixes: Iterable[str],
+    also: Callable[[str], bool] | None = None,
+) -> int:
     wanted = tuple(suffixes)
     written = 0
     dest.mkdir(parents=True, exist_ok=True)
@@ -316,7 +329,9 @@ def extract_source(data: bytes, dest: Path, suffixes: Iterable[str]) -> int:
             if not parts or any(p in ("..", "") or p.startswith("/") for p in parts):
                 continue
             relative = PurePosixPath(*parts)
-            if not relative.name.endswith(wanted):
+            if not relative.name.endswith(wanted) and not (
+                also is not None and also(relative.as_posix())
+            ):
                 continue
             target = (root / relative).resolve()
             if not target.is_relative_to(root):

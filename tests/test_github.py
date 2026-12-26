@@ -150,6 +150,23 @@ def test_extract_source_is_safe_and_filtered(tmp_path: Path) -> None:
     assert not (tmp_path / "out" / "evil.py").exists()
 
 
+def test_extract_source_keeps_paths_a_predicate_accepts(tmp_path: Path) -> None:
+    from upgrade_impact.runtime_pins import is_runtime_file
+
+    data = _tar(
+        {
+            "top/a.py": b"x = 1\n",
+            "top/.nvmrc": b"20\n",
+            "top/.github/workflows/ci.yml": b"jobs: {}\n",
+            "top/deploy/k8s.yml": b"kind: Pod\n",
+        }
+    )
+    count = extract_source(data, tmp_path / "out", (".py",), is_runtime_file)
+    assert count == 3
+    assert (tmp_path / "out" / ".github" / "workflows" / "ci.yml").exists()
+    assert not (tmp_path / "out" / "deploy" / "k8s.yml").exists()
+
+
 def test_download_source(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/repos/o/r/tarball/abc":

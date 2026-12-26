@@ -263,10 +263,13 @@ def requirable(manifest: PublishedManifest, subpath: str) -> bool:
 
 
 def _floor_blocks_require(floor: Floor | None) -> bool:
-    """True when the declared Node floor predates require() of an ES module."""
+    """True when the lowest Node the project names predates require() of an ES
+    module. A CI, pin or image version names a release line (``20`` installs the
+    newest 20.x), so only its major counts."""
     if floor is None or floor.runtime != "node":
         return False
-    version = (*floor.version, 0, 0)[:2]
+    fill = 10**9 if floor.open_ended else 0
+    version = (*floor.version, fill, fill)[:2]
     if version < _REQUIRE_ESM[0][0:2]:
         return True
     return (21, 0) <= version < _REQUIRE_ESM[1]
@@ -326,8 +329,7 @@ def _require_matches(
                     strength=MatchStrength.DIRECT,
                     reason=(
                         f"require()s {module}, an ES module in {end.version}; the project "
-                        f"declares node {floor.spec}, and Node {lowest} cannot require() "
-                        "an ES module"
+                        f"{floor.says()}, and Node {lowest} cannot require() an ES module"
                     ),
                 )
             )
