@@ -1076,6 +1076,12 @@ Measured (locally, no model, PyPI as of 2026-12-29, 300 real titles):
   notes for these bumps are checked only in CI (`test_live.py`, pypa/
   pip-audit#920), and the dataset has no widened bump to score (roadmap).
 
+CI's first run of the new live test failed on real input: pip-audit#920
+resolved to cyclonedx-python-lib 10.5.0 → 11.14.0 and read the 11.0 notes,
+but found no usage, because the project imports `cyclonedx` and the import
+name was guessed as `cyclonedx_python_lib`. Added to the import-name table,
+and reading import names from the wheel is on the roadmap.
+
 Verified locally: ruff, ruff format, mypy strict and the full suite (938
 pass, 5 skipped; 45 new, plus 2 live tests: the PyPI one also ran locally,
 the GitHub one runs only in CI).

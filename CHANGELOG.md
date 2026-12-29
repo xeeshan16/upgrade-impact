@@ -146,6 +146,9 @@ All notable changes to this project are documented here. The format follows
 - A package's registry document is fetched once per check instead of once
   per lookup.
 
+- `cyclonedx-python-lib` is imported as `cyclonedx`; its usages were not
+  found (seen on pypa/pip-audit, which imports `cyclonedx`).
+
 - README.md was 31 MB: a scripted edit replaced an empty string and put the
   new "What I'd do next" paragraph between every character of the file.
   Restored exactly, and `tests/test_docs.py` now fails on oversized docs,

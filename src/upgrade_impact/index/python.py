@@ -104,6 +104,7 @@ KNOWN_IMPORT_NAMES: dict[str, list[str]] = {
     "mysqlclient": ["MySQLdb"],
     "pywin32": ["win32api", "win32con", "pywintypes"],
     "setuptools": ["setuptools", "pkg_resources"],
+    "cyclonedx-python-lib": ["cyclonedx"],
 }
 
 

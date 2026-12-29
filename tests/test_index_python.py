@@ -86,6 +86,8 @@ def test_import_names_for() -> None:
     assert import_names_for("typing_extensions") == ["typing_extensions"]
     assert import_names_for("python-gitlab") == ["python_gitlab", "gitlab", "python.gitlab"]
     assert import_names_for("zope-interface") == ["zope_interface", "zope.interface"]
+    # Found on pypa/pip-audit: the project is cyclonedx-python-lib, the package `cyclonedx`.
+    assert import_names_for("cyclonedx-python-lib") == ["cyclonedx"]
 
 
 def test_instance_method_calls_are_resolved_from_visible_classes(tmp_path: Path) -> None:
