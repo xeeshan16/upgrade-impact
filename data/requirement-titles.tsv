@@ -1,0 +1,300 @@
+https://github.com/nyeinpyaesone-ui/arima/pull/173	chore(deps): update psycopg requirement from <4.0,>=3.3.10 to >=3.3.11,<4.0
+https://github.com/pete-builds/mcp-searxng/pull/118	deps(deps-dev): update mypy requirement from >=2.4.1 to >=2.5.0
+https://github.com/pete-builds/mcp-searxng/pull/117	deps(deps): update fastmcp requirement from <5,>=4.2.9 to >=4.2.11,<5
+https://github.com/BogdanovJ/vkget/pull/86	chore(deps): update fastapi requirement from <1,>=0.168.3 to >=0.168.5,<1 in the python group
+https://github.com/Gaganub/warpspeed-agent-dashboard/pull/17	Update pytest requirement from >=8.0 to >=9.2.0 in /backend
+https://github.com/Gaganub/warpspeed-agent-dashboard/pull/15	Update sqlalchemy requirement from >=2.0 to >=2.1.10 in /backend
+https://github.com/Gaganub/warpspeed-agent-dashboard/pull/11	Update pydantic-settings requirement from >=2.2 to >=2.16.4 in /backend
+https://github.com/Gaganub/warpspeed-agent-dashboard/pull/7	Update opentelemetry-exporter-otlp-proto-http requirement from >=1.24 to >=1.46.2 in /backend
+https://github.com/harnessprotocol/harness-kit/pull/580	build(deps): update pyyaml requirement from >=6.0.4 to >=6.0.5 in /evals
+https://github.com/julioriffel/fastapi_ai/pull/184	Update fastapi requirement from >=0.168.4 to >=0.168.5
+https://github.com/julioriffel/fastapi_ai/pull/183	Update sqlmodel requirement from >=0.0.51 to >=0.0.52
+https://github.com/MCV-Software/TWBlue/pull/1071	build(deps): update atproto requirement from >=0.0.75 to >=0.0.76
+https://github.com/DMedina559/bedrock-server-manager/pull/553	build(deps): update sphinx-click requirement from <6.3,>=6.0.0 to >=6.0.0,<6.4
+https://github.com/gazoodle/gecko-home-assistant/pull/272	Update pip requirement from >=26.2.2 to >=26.3.1
+https://github.com/tgboyles/mcp-google-health/pull/9	Update ruff requirement from >=0.14 to >=0.17.8
+https://github.com/tgboyles/mcp-google-health/pull/8	Update pytest requirement from >=9 to >=9.2.0
+https://github.com/kibuouo/winPlate/pull/37	build(deps): update fastapi requirement from <1.0,>=0.168.3 to >=0.168.5,<1.0 in /backend/local-api in the backend-runtime group
+https://github.com/nakayamaryo0731/wedding_smile_catcher/pull/743	chore(python)(deps-dev): update mypy requirement from >=2.4.1 to >=2.5.0
+https://github.com/nakayamaryo0731/wedding_smile_catcher/pull/742	chore(python)(deps): update tqdm requirement from >=4.70.1 to >=4.70.2
+https://github.com/kalbac/woodev-plugin-framework/pull/2405	build(deps-dev): update woocommerce/php-stubs requirement from 2026.12.18.1 to 2026.12.24.1 in the woocommerce-stubs group
+https://github.com/KaiErikNiermann/roomnl-stats/pull/15	deps: Update pyarrow requirement from >=23.0.1,<27.0.0 to >=23.0.1,<28.0.0
+https://github.com/PeepSick/usbplus/pull/130	chore(deps): update mcp requirement from <2.0.0,>=1.26.0 to >=1.30.0,<2.0.0 in /packages/cli
+https://github.com/Llhhy1/llhhy-blog/pull/60	chore(deps): update pypinyin requirement from <1.0,>=0.55.0 to >=0.56.0,<1.0 in /myblog
+https://github.com/codepiyusss/open_source_issue_contribution/pull/409	build(deps): update wcwidth requirement from >=0.2.13 to >=0.9.6
+https://github.com/fabriziosalmi/pdf-ocr/pull/81	build(deps): Update torch requirement from >=2.15.0 to >=2.16.0
+https://github.com/magico13/Bookwyrms-Hoard/pull/2	Update mypy requirement from >=1.18.2 to >=2.5.0
+https://github.com/satisfecho/pos/pull/694	Update pyotp requirement from >=2.9.0 to >=2.12.5 in /back
+https://github.com/satisfecho/pos/pull/693	Update uvicorn requirement from >=0.56.0 to >=0.58.0 in /back
+https://github.com/satisfecho/pos/pull/691	Update slowapi requirement from >=0.1.9 to >=0.1.10 in /back
+https://github.com/satisfecho/pos/pull/690	Update fastapi requirement from >=0.168.3 to >=0.168.5 in /back
+https://github.com/satisfecho/pos/pull/689	Update livekit-agents requirement from >=1.2.0 to >=1.9.7 in /back
+https://github.com/abordage/mywhoosh-api-client/pull/94	build(deps-dev): update uv-build requirement from <0.14.0,>=0.13.0 to >=0.13.0,<0.15.0 in the python group
+https://github.com/deeprave/auth-guide-ui/pull/12	chore(deps-dev): update uv-build requirement from <0.15.0,>=0.12.15 to >=0.14.0,<0.15.0 in /backend/smtp-receiver
+https://github.com/velteyn/OpenJyotish/pull/320	Update pyqt6 requirement from >=6.12.1 to >=6.12.2
+https://github.com/lisagorewitdecker/www.lisagorewitdecker.com/pull/98	Update phpmailer/phpmailer requirement from ^6.12 to ^7.5
+https://github.com/samdouble/elt/pull/11	build(deps): update smart-open[s3] requirement from <11,>=10.0.5 to >=10.0.6,<11
+https://github.com/samdouble/elt/pull/10	build(deps-dev): update boto3-stubs[s3,secretsmanager] requirement from >=1.45.3 to >=1.45.8
+https://github.com/samdouble/elt/pull/9	build(deps): update dlt[snowflake] requirement from <2,>=1.33.0 to >=1.34.0,<2
+https://github.com/geertmeersman/github-scripts/pull/215	chore(deps): update cron-descriptor requirement from >=2.3.21 to >=2.3.23
+https://github.com/cvzi/mensa/pull/135	Update soupsieve requirement from >=4.1.5 to >=4.1.6
+https://github.com/urschrei/cocktails/pull/3	Update smallvec requirement from 1.13 to 2.0 in the cargo group
+https://github.com/gollum/gollum/pull/2202	Update rdoc requirement from ~> 6 to >= 6, < 9
+https://github.com/NigelVanHattum/mealie-mcp/pull/58	build(deps): update mcp requirement from <3,>=2.3.0 to >=2.4.1,<3
+https://github.com/gollum/gollum/pull/2201	Update minitest-reporters requirement from ~> 1.3.6 to ~> 1.8.0
+https://github.com/bethington/re-universe/pull/43	chore(deps): update anthropic requirement from >=0.40.0 to >=2.25.0 in /services/re-kb
+https://github.com/bethington/re-universe/pull/42	chore(deps): update pyyaml requirement from >=6.0 to >=6.0.5 in /services/re-kb
+https://github.com/bethington/flatnotes-enhanced/pull/11	Update aiosqlite requirement from >=0.19.0 to >=0.22.1
+https://github.com/bethington/re-universe/pull/33	chore(deps): update pydantic requirement from >=2.0 to >=2.14.4 in /services/re-kb
+https://github.com/bethington/re-universe/pull/21	chore(deps): update pefile requirement from >=2023.2.7 to >=2024.8.26 in /scripts/pd2-dumper
+https://github.com/bethington/re-universe/pull/15	chore(deps): update psutil requirement from >=5.9.0 to >=7.2.2 in /scripts/pd2-dumper
+https://github.com/bethington/cheat-engine-server-python/pull/7	build(deps): update opencv-python requirement from >=4.8.0 to >=5.1.0.95
+https://github.com/bethington/cheat-engine-server-python/pull/6	build(deps): update pywinauto requirement from >=0.6.8 to >=0.6.9
+https://github.com/bethington/cheat-engine-server-python/pull/5	build(deps): update pillow requirement from >=10.0.0 to >=13.0.0
+https://github.com/witlox/scree/pull/177	deps: update fastapi requirement from >=0.168.3 to >=0.168.5 in /api in the api group
+https://github.com/RolfMasfelder/agentic_rag/pull/103	chore(deps): update psycopg requirement from >=3.3.10 to >=3.3.11
+https://github.com/smrealms/smr/pull/2702	build(deps): update google/recaptcha requirement from 2.3.0 to 2.4.0
+https://github.com/componentized/services/pull/137	Update wasmtime-cli requirement from =52.0.0 to =52.0.1 in /tools
+https://github.com/steiner-dominik/vmware-disk-health/pull/22	deps: update uv-build requirement from <0.14.0,>=0.12.14 to >=0.12.14,<0.15.0
+https://github.com/haris-musa/excel-mcp-server/pull/429	build(deps-dev): update uv-build requirement from <0.14,>=0.13.1 to >=0.13.1,<0.15
+https://github.com/MohmRzw/FileDrop/pull/6	Update gunicorn requirement from <27,>=26.2 to >=27.0.1,<28
+https://github.com/MohmRzw/FileDrop/pull/5	Update qrcode requirement from <9,>=8 to >=8.3.1,<9
+https://github.com/MohmRzw/FileDrop/pull/4	Update flask requirement from <4,>=3.1.2 to >=3.1.3,<4
+https://github.com/MohmRzw/FileDrop/pull/3	Update pyotp requirement from <3,>=2.9 to >=2.12.5,<3
+https://github.com/faxforagents/dify-plugin/pull/10	Update dify-plugin requirement from <0.12,>=0.11.1 to >=0.11.2,<0.12
+https://github.com/CamoRageaholic1/Conduit-OSS-BSS/pull/110	chore(deps): update psycopg requirement from <4.0.0,>=3.3.10 to >=3.3.11,<4.0.0 in /workers
+https://github.com/attajak/jupyterlite/pull/115	Update plotly requirement from <8,>=7.2.0 to >=7.3.0,<8
+https://github.com/gklijs/schema_registry_converter/pull/222	Update jsonschema requirement from ^0.64 to ^0.67
+https://github.com/Krosebrook/navigating-ai-reality-plugin/pull/45	chore(deps): update fastmcp requirement from >=4.2.9 to >=4.2.11
+https://github.com/Krosebrook/navigating-ai-reality-plugin/pull/44	chore(deps): update mcp requirement from >=2.3.0 to >=2.4.1
+https://github.com/erwindouna/pyfirefly/pull/320	Update datamodel-code-generator requirement from <0.115.0,>=0.28.5 to >=0.28.5,<0.117.0
+https://github.com/bestbirchwood/tonie-management/pull/2	Update mutagen requirement from >=1.47 to >=1.48.1
+https://github.com/ramses-rf/ramses_rf/pull/1454	build(deps): update debugpy requirement from >=1.8.22 to >=1.8.23
+https://github.com/ramses-rf/ramses_rf/pull/1452	build(deps-dev): update types-aiofiles requirement from >=25.1.0.20261107 to >=25.1.0.20261220
+https://github.com/ramses-rf/ramses_rf/pull/1450	build(deps-dev): update types-pyyaml requirement from >=6.0.12.20261217 to >=6.0.12.20261223
+https://github.com/apimeister/hugo-build-rs/pull/9	Update zip requirement from 7 to 9
+https://github.com/Bigdaddy1990/jackery_solarvault/pull/607	deps(deps): update hypothesis requirement from >=6.178.0 to >=6.179.0 in the testing group
+https://github.com/Dicklesworthstone/markdown_web_browser/pull/31	deps(python): update sqlmodel requirement from <0.0.52,>=0.0.22 to >=0.0.22,<0.0.53
+https://github.com/vlegout/stride/pull/2843	build(deps): update fastapi[standard] requirement from >=0.168.3 to >=0.168.4 in /api
+https://github.com/krojew/cdrs-tokio/pull/233	Update lz4_flex requirement from 0.14.0 to 1.0.0
+https://github.com/kavisek/demo-openshell-chat/pull/15	Update fastapi[standard] requirement from >=0.168.3 to >=0.168.5 in /backend
+https://github.com/kavisek/demo-openshell-chat/pull/14	Update testcontainers[postgres] requirement from >=4.15.0 to >=4.16.0 in /agent
+https://github.com/kavisek/demo-openshell-chat/pull/13	Update strands-agents[openai] requirement from >=1.70.0 to >=1.71.0 in /agent
+https://github.com/kavisek/demo-openshell-chat/pull/12	Update fastapi[standard] requirement from >=0.168.3 to >=0.168.5 in /agent
+https://github.com/AegeanWorks/Litmus/pull/7	chore(deps): update pypdf requirement from >=5.0 to >=7.4.2
+https://github.com/AegeanWorks/Litmus/pull/5	chore(deps): update scipy requirement from >=1.11 to >=1.17.1
+https://github.com/AegeanWorks/Litmus/pull/4	chore(deps-dev): update setuptools requirement from >=68 to >=84.2.1
+https://github.com/stec-ug-haftungsbeschrankt/tenet/pull/69	Update testcontainers-modules requirement from 0.15.0 to 0.16.0
+https://github.com/wesense-earth/wesense-ingester-wesense/pull/38	Update protobuf requirement from >=7.37.0 to >=7.37.1
+https://github.com/lurking-walrus/inference-platform/pull/78	chore(deps): Update openai requirement from >=3.74.1 to >=3.76.1
+https://github.com/lurking-walrus/inference-platform/pull/76	chore(deps): Update openai requirement from >=3.74.1 to >=3.76.1 in /phase-1-foundations
+https://github.com/IndAlok/rekha/pull/32	Update razorpay requirement from >=1.4.0 to >=2.0.2
+https://github.com/IndAlok/rekha/pull/31	Update httpx requirement from >=0.28.0 to >=0.29.0
+https://github.com/IndAlok/rekha/pull/30	Update sqlalchemy requirement from >=2.0.36 to >=2.1.10
+https://github.com/Aerendir/component-symfony-messenger-utils/pull/611	[PHP]: update phpunit/phpunit requirement from 12.5.50 to 12.5.51 in /vendor-bin/phpunit
+https://github.com/serrebidev/BlindRSS/pull/172	chore(deps): update pytest requirement from >=9.1.1 to >=9.2.0
+https://github.com/serrebidev/BlindRSS/pull/171	chore(deps): update lxml requirement from >=6.1.3 to >=6.2.1
+https://github.com/serrebidev/BlindRSS/pull/170	chore(deps): update wxpython requirement from >=4.3.1 to >=4.4.0
+https://github.com/serrebidev/BlindRSS/pull/169	chore(deps): update yt-dlp requirement from >=2026.8.19 to >=2026.12.12
+https://github.com/serrebidev/BlindRSS/pull/168	chore(deps): update pygments requirement from >=2.21.0 to >=2.21.1
+https://github.com/IndAlok/rekha/pull/23	Update python-multipart requirement from >=0.0.17 to >=0.0.37
+https://github.com/IndAlok/rekha/pull/22	Update pytest requirement from >=8.3.0 to >=9.2.0
+https://github.com/IndAlok/rekha/pull/21	Update orjson requirement from >=3.10.0 to >=3.13.0
+https://github.com/IndAlok/rekha/pull/20	Update pydantic-settings requirement from >=2.6.0 to >=2.16.4
+https://github.com/yiisoft/yii2-mongodb/pull/426	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/OpenCirclePkgs/flask_socketio_base/pull/176	Update python-engineio requirement from ~=4.15.3 to ~=4.16.0
+https://github.com/OpenCirclePkgs/flask_socketio_base/pull/175	Update simple-websocket requirement from ~=1.2.1 to ~=1.3.1
+https://github.com/silvercolt/Slice-Studio/pull/10	Update pywebpush requirement from <3,>=2 to >=2.5.0,<3
+https://github.com/silvercolt/Slice-Studio/pull/8	Update pip-audit requirement from >=2.9 to >=2.10.1
+https://github.com/silvercolt/Slice-Studio/pull/6	Update tzdata requirement from >=2025.1 to >=2026.6
+https://github.com/silvercolt/Slice-Studio/pull/3	Update gunicorn requirement from >=23 to >=27.0.1
+https://github.com/silvercolt/Slice-Studio/pull/2	Update pytest-cov requirement from >=6 to >=7.1.0
+https://github.com/carlos-cas3/GenerateCases/pull/192	chore(deps): update pytest requirement from >=8.2 to >=9.2.0 in /backend
+https://github.com/carlos-cas3/GenerateCases/pull/191	chore(deps): update supabase requirement from <3.0,>=2.34.1 to >=2.34.3,<3.0 in /backend
+https://github.com/carlos-cas3/GenerateCases/pull/189	chore(deps): update openai requirement from <4.0,>=3.74.0 to >=3.76.1,<4.0 in /backend
+https://github.com/carlos-cas3/GenerateCases/pull/187	chore(deps): update anthropic requirement from <3.0,>=2.23.0 to >=2.25.0,<3.0 in /backend
+https://github.com/kaanaksit/odak/pull/201	build(deps): update plotly requirement from >=7.2.0 to >=7.3.0
+https://github.com/finite-sample/rmcp/pull/175	Update uv-build requirement from <0.14,>=0.12.5 to >=0.12.5,<0.15
+https://github.com/finite-sample/rmcp/pull/173	Update anthropic requirement from >=2.20.0 to >=2.23.0
+https://github.com/livetennisapi/huginn_live_tennis_agent/pull/11	build(deps-dev): update webmock requirement from ~> 5.1 to ~> 6.0
+https://github.com/kelvinn/capparselib/pull/71	Update chardet requirement from >=7.7.0 to >=7.8.0
+https://github.com/Dobeu-tech-eco/dts2-market/pull/2	Update pytest-xdist requirement from >=3.8.0 to >=3.9.0 in /plugins/dts2-runtime
+https://github.com/Dobeu-tech-eco/dts2-market/pull/1	Update hypothesis requirement from >=6.170.40 to >=6.179.0 in /plugins/dts2-runtime
+https://github.com/eflipper13/GhostNode-Tools/pull/74	chore(deps): update psutil requirement from <7,>=5.8 to >=5.8,<8
+https://github.com/roberjo/guardrail-radar/pull/45	build(deps-dev): update ruff requirement from >=0.17.7 to >=0.17.8
+https://github.com/onciopescini/parimetro/pull/7	Update pandas requirement from >=2.0 to >=3.1.2 in /etl
+https://github.com/onciopescini/parimetro/pull/6	Update psycopg requirement from >=3.1 to >=3.3.11 in /etl
+https://github.com/onciopescini/parimetro/pull/5	Update python-dotenv requirement from >=1.0 to >=1.2.5 in /etl
+https://github.com/onciopescini/parimetro/pull/4	Update openpyxl requirement from >=3.1 to >=3.1.5 in /etl
+https://github.com/hasenbanck/sevenz-rust2/pull/178	chore(deps): update lz4_flex requirement from 0.14 to 1.0
+https://github.com/pastukhov/the-pot-chronicles/pull/8	build(deps): update pyyaml requirement from >=6.0.2 to >=6.0.5 in /scripts
+https://github.com/lukislp/homelab-autodoc/pull/477	fix(deps): bump httpx2 from 2.18.1 to 2.18.2 in /requirements
+https://github.com/ckeller42/open-california/pull/651	chore: Update myst-parser requirement from <6,>=5.2.0 to >=5.2.1,<6
+https://github.com/LogicAurora/Sketile/pull/35	chore(deps): update quick-xml requirement from 0.42.0 to 0.43.0 in /src-tauri
+https://github.com/lukislp/homelab-autodoc/pull/476	fix(deps): bump fastapi from 0.168.4 to 0.168.5 in /requirements
+https://github.com/LogicAurora/Sketile/pull/34	chore(deps): update xcap requirement from 0.10.0 to 0.11.0 in /src-tauri
+https://github.com/lukislp/homelab-autodoc/pull/475	fix(deps): bump litellm from 1.114.2 to 1.115.1 in /requirements
+https://github.com/yiisoft/yii2-symfonymailer/pull/105	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/ptweezy/cronstable/pull/130	Bump pygments from 2.21.0 to 2.21.1 in /requirements/ci in the ci-tools group
+https://github.com/Srinivasan-78/devshed/pull/243	chore(deps): update google-genai requirement from ~=3.9.0 to ~=3.12.0 in /study-brainrot-generator
+https://github.com/Srinivasan-78/devshed/pull/242	chore(deps): update openai requirement from ~=3.69.0 to ~=3.76.1 in /study-brainrot-generator
+https://github.com/salvo-rs/salvo/pull/2184	chore(deps): update smallvec requirement from 1 to 2
+https://github.com/Srinivasan-78/devshed/pull/239	chore(deps): update oracle/oci requirement from ~> 9.15 to ~> 10.1 in /multicloud-free-tier/terraform/modules/oracle
+https://github.com/yiisoft/yii2-jui/pull/124	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/themanoj-025/Next-Gen-Reco/pull/298	build(deps): update streamlit requirement from >=1.68.0 to >=1.69.0
+https://github.com/themanoj-025/Next-Gen-Reco/pull/297	build(deps): update plotly requirement from >=7.2.0 to >=7.3.0
+https://github.com/PatrickBaus/sensorDaemon/pull/522	[pip] Update types-simplejson requirement from ~=4.3.0.20261217 to ~=4.3.0.20261226
+https://github.com/pastukhov/mnemos/pull/27	chore(deps): update httpx requirement from >=0.28.0 to >=0.29.0
+https://github.com/Klimabevaegelsen/landbruget.dk/pull/1611	chore(deps): Update pyarrow requirement from <26.1,>=25.0 to >=25.0,<27.1 in /backend/pipelines/chr_pipeline
+https://github.com/GeorgeEkramy/george-ekramy-portfolio/pull/107	chore(deps): update fastapi requirement from <1,>=0.168.0 to >=0.168.5,<1
+https://github.com/TRTT-VOYAGE/TRTT-Voyage-Publishing-Website/pull/270	build(deps): update markdown requirement from <4,>=3.11.4 to >=3.11.5,<4
+https://github.com/themanoj-025/AegisAI/pull/402	build(deps): update anthropic requirement from >=2.23.0 to >=2.25.0
+https://github.com/themanoj-025/AegisAI/pull/401	build(deps): update fastapi requirement from >=0.168.3 to >=0.168.5
+https://github.com/leshvinsk/free-stop/pull/170	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.5 in /backend in the python group
+https://github.com/yiisoft/yii2-bootstrap4/pull/272	Update mspirkov/yii2-rector requirement from ^0.1 to ^1.0 in the composer-dependencies group across 1 directory
+https://github.com/yiisoft/yii2-bootstrap5/pull/128	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/BossX429/agent-farm/pull/44	Update psutil requirement from <8,>=5.9.0 to >=7.2.2,<8
+https://github.com/BossX429/agent-farm/pull/43	Update pytest requirement from <10,>=8.0 to >=9.2.0,<10
+https://github.com/BossX429/agent-farm/pull/42	Update hatchling requirement from <2,>=1.25 to >=1.33.0,<2
+https://github.com/finki-hub/documents/pull/133	build(deps): update httpx2[brotli,http2,zstd] requirement from >=2.18.1 to >=2.18.2
+https://github.com/MrAdder/filament-logger/pull/106	chore(deps-dev): update laravel/pint requirement from 1.30.7 to 1.33.0
+https://github.com/lucashgrifoni/Secrets-Hygiene-Kit/pull/22	ci(deps): bump zizmor from 1.30.1 to 1.33.1 in /requirements in the ci-python-minor-patch group
+https://github.com/leon1706-lol/Aether-Vault/pull/83	Update alembic requirement from >=1.13 to >=1.20.1
+https://github.com/leon1706-lol/Aether-Vault/pull/82	Update asyncpg requirement from >=0.29.0 to >=0.32.0
+https://github.com/Chris0Jeky/wealthlens-hq/pull/861	build(deps-dev): update pandas-stubs requirement from >=3.1.0.261029 to >=3.1.2.261202 in /projects/wealthlens-dashboard/backend
+https://github.com/Chris0Jeky/wealthlens-hq/pull/859	build(deps-dev): update ruff requirement from >=0.17.4 to >=0.17.8 in /projects/wealthlens-dashboard/backend
+https://github.com/HerbertGao/jjz-alert/pull/182	chore(deps-dev): update tox requirement from >=4.70.0 to >=4.71.1
+https://github.com/HerbertGao/jjz-alert/pull/181	chore(deps): update fakeredis requirement from >=2.41.0 to >=2.42.0
+https://github.com/sehyunohlab/MetaHarmonizerApp/pull/202	chore(deps): update boto3 requirement from >=1.45.3 to >=1.45.8 in /backend
+https://github.com/suzuna/ayame/pull/3	chore: update uv-build requirement from <0.14,>=0.9 to >=0.14.0,<0.15
+https://github.com/eman/ha_nwp500/pull/352	deps(deps-dev): update basedpyright requirement from >=1.40.2 to >=1.40.3
+https://github.com/eman/ha_nwp500/pull/351	deps(deps-dev): update pytest-homeassistant requirement from >=2026.12.2 to >=2026.12.3
+https://github.com/eman/ha_nwp500/pull/350	deps(deps-dev): update tox requirement from >=4.70.0 to >=4.71.1
+https://github.com/jasmeralia/StormFuse/pull/85	Update pylint requirement from >=4.2.0 to >=4.2.1 in the python-dependencies group
+https://github.com/sameeralam3127/llm-dev-kit/pull/275	fix(deps): update litellm requirement from <1.115.0,>=1.106.3 to >=1.106.3,<1.116.0 in /services/plugins/litellm
+https://github.com/sameeralam3127/llm-dev-kit/pull/274	fix(deps): update mcp requirement from <2 to <3 in /services/mcp_service
+https://github.com/sameeralam3127/llm-dev-kit/pull/273	fix(deps): update mcp requirement from <2 to <3 in /services
+https://github.com/sameeralam3127/llm-dev-kit/pull/272	fix(deps): update mcp requirement from <2 to <3
+https://github.com/strawberry-py/strawberry-py/pull/194	Update psycopg requirement from <4.0.0,>=3.3.10 to >=3.3.11,<4.0.0
+https://github.com/databendlabs/openraft/pull/2885	chore: deps: update smallvec requirement from 1 to 2 in /examples/raft-kv-memstore
+https://github.com/Ming-1984/WaveAcross/pull/7	Update cryptography requirement from >=44 to >=51.0.1 in /apps/workbench
+https://github.com/code198x/website/pull/1637	build(deps): Update build198x-adf requirement from =0.12.2 to =0.14.0 in /scripts/sample-tools
+https://github.com/code198x/website/pull/1636	build(deps): Update asm198x requirement from =0.0.115 to =0.0.122 in /scripts/sample-tools
+https://github.com/pytest-dev/pluggy/pull/895	build(deps): update sphinx requirement from <8,>=6 to >=9.0.4,<10 in the uv group
+https://github.com/Alshahriar-07/agent-hat/pull/5	Update fastapi requirement from >=0.115 to >=0.168.5
+https://github.com/Alshahriar-07/agent-hat/pull/4	Update pytest requirement from >=8.0 to >=9.2.0
+https://github.com/Alshahriar-07/agent-hat/pull/3	Update keyring requirement from >=25.0 to >=25.7.0
+https://github.com/urschrei/ostn15_phf/pull/28	Update lzma-rust2 requirement from 0.26 to 0.27 in the cargo-updates group
+https://github.com/AdityaSreevatsaK/100DaysOfCode_Python/pull/118	deps: update spotipy requirement from <3,>=2.25 to >=2.26.0,<3
+https://github.com/Open-Source-Legal/OpenContracts/pull/2889	fix(deps): update anthropic requirement from <3,>=2.24.0 to >=2.25.0,<3
+https://github.com/Open-Source-Legal/OpenContracts/pull/2888	fix(deps): update mcp requirement from <3,>=2.4.0 to >=2.4.1,<3
+https://github.com/maxtiberi/Smart-Grid-Lab/pull/12	Update pyyaml requirement from >=6.0 to >=6.0.5
+https://github.com/Open-Source-Legal/OpenContracts/pull/2886	fix(deps): update openai requirement from <4,>=3.74.1 to >=3.76.1,<4
+https://github.com/superdesk/superdesk-core/pull/3444	Update types-croniter requirement from ~=6.2.4 to ~=8.0.0
+https://github.com/dheerajdullur/Dark-Lens/pull/9	chore(deps): update pytest requirement from <9.0.0,>=8.3.0 to >=8.3.0,<10.0.0
+https://github.com/AlexandreColl/MallorcaDataPlatform/pull/231	⬆️ build(deps): Bump scikit-learn from 1.9.1 to 1.10.0 in /requirements
+https://github.com/AloysHF/VxpEmu/pull/17	chore(deps): update lz4_flex requirement from 0.14 to 1.0
+https://github.com/Aerendir/bundle-aws-ses-monitor/pull/1411	[PHP]: update phpunit/phpunit requirement from ^13.5.5 to ^13.5.6 in /vendor-bin/phpunit
+https://github.com/Aerendir/bundle-aws-ses-monitor/pull/1410	[PHP]: update weirdan/doctrine-psalm-plugin requirement from 2.13.1 to 2.13.2 in /vendor-bin/phpunit
+https://github.com/Aerendir/bundle-aws-ses-monitor/pull/1409	[PHP]: update vimeo/psalm requirement from ^7.47 to ^7.52 in /vendor-bin/phpunit
+https://github.com/Exalt24/camlobe/pull/40	Update apify-client requirement from <4,>=3.6.0 to >=3.6.1,<4
+https://github.com/Exalt24/camlobe/pull/39	Update meilisearch requirement from <1,>=0.43.0 to >=0.43.2,<1
+https://github.com/Exalt24/camlobe/pull/38	Update hypothesis requirement from <7,>=6.173.3 to >=6.177.1,<7
+https://github.com/AloysHF/MrpEmu/pull/29	chore(deps): update lz4_flex requirement from 0.14 to 1.0
+https://github.com/andysturrock/aibot/pull/1122	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.5 in /python/services/aibot_logic
+https://github.com/andysturrock/aibot/pull/1121	chore(deps): update google-genai requirement from >=3.11.1 to >=3.12.0 in /python/services/slack_search_mcp
+https://github.com/andysturrock/aibot/pull/1120	chore(deps): update slack-sdk requirement from >=3.51.0 to >=3.53.0 in /python/services/aibot_logic
+https://github.com/andysturrock/aibot/pull/1117	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.5 in /python/services/slack_collector
+https://github.com/andysturrock/aibot/pull/1116	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.5 in /python/services/aibot_logic
+https://github.com/andysturrock/aibot/pull/1115	chore(deps): update mcp requirement from >=2.3.0 to >=2.4.1 in /python/services/slack_search_mcp
+https://github.com/andysturrock/aibot/pull/1114	chore(deps): update uvicorn requirement from >=0.56.0 to >=0.58.0 in /python/services/aibot_logic
+https://github.com/andysturrock/aibot/pull/1113	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.5 in /python/services/slack_search_mcp
+https://github.com/andysturrock/aibot/pull/1112	chore(deps): update mcp requirement from >=2.3.0 to >=2.4.1 in /python/services/aibot_logic
+https://github.com/bjohnson1279/inventory/pull/106	chore(deps): update psycopg requirement from <4,>=3.3.10 to >=3.3.11,<4 in /tests/conformance
+https://github.com/bjohnson1279/inventory/pull/104	chore(deps): update psycopg requirement from <4,>=3.3.10 to >=3.3.11,<4 in /database
+https://github.com/haraldweiss/ai-provider-service/pull/118	Build(deps): update anthropic requirement from <3.0,>=2.22.0 to >=2.25.0,<3.0
+https://github.com/haraldweiss/ai-provider-service/pull/117	Build(deps): update openai requirement from <4.0,>=3.73.0 to >=3.76.1,<4.0
+https://github.com/dequa-etl/dequa-etl-tool/pull/64	chore(deps): update sshtunnel requirement from <1.0,>=0.4.0 to >=0.5.1,<1.0 in /backend
+https://github.com/omec-project/sdcore-docs/pull/143	Update sphinxcontrib-spelling requirement from ~=8.0.2 to ~=8.1.0
+https://github.com/themanoj-025/Credit-Card-Fraud-Detection-System/pull/333	chore(deps): update uvicorn requirement from <1.0.0,>=0.56.0 to >=0.58.0,<1.0.0
+https://github.com/themanoj-025/Credit-Card-Fraud-Detection-System/pull/332	chore(deps): update fastapi requirement from <1.0.0,>=0.168.3 to >=0.168.5,<1.0.0
+https://github.com/dperezcabrera/pico-auth/pull/15	Update pymdown-extensions requirement from >=14.0 to >=14.0.1 in the python-deps group
+https://github.com/Moodswing9/ppdm-watch/pull/23	chore(deps): update anthropic requirement from >=2.24.0 to >=2.25.0
+https://github.com/alfwro13/Stock_Analysis_Project/pull/1078	Update markdown requirement from >=3.11.4 to >=3.11.5
+https://github.com/L480/cloudflare-dyndns/pull/116	chore(deps): update uvicorn[standard] requirement from >=0.57.0 to >=0.58.0
+https://github.com/lostisland/faraday-httpclient/pull/46	Chore(deps): Update webmock requirement from ~> 5.1 to ~> 6.0
+https://github.com/hartwork/jawanndenn/pull/2753	requirements(deps): bump coverage from 7.18.0 to 7.18.1
+https://github.com/vwellenberg/AivinNet/pull/1191	deps(mcp): update mcp requirement from <3,>=2.3.0 to >=2.4.0,<3 in /mcp_server
+https://github.com/geertmeersman/print-color-test/pull/195	chore(deps): update cron-descriptor requirement from >=2.3.21 to >=2.3.23
+https://github.com/ImperialBower/pkcore/pull/195	Update reedline requirement from 0.53 to 0.54
+https://github.com/yiisoft/yii2-imagine/pull/97	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/yiisoft/yii2-smarty/pull/72	Update mspirkov/yii2-rector requirement from ^0.2 to ^1.0 in the composer-dependencies group
+https://github.com/19Alma98/ai-eval-platform/pull/56	chore(deps): update openai requirement from >=2.8.0 to >=3.76.1 in /examples/sdk_hello
+https://github.com/19Alma98/ai-eval-platform/pull/55	chore(deps): update opengrade-ai requirement from >=0.1.0 to >=0.2.1 in /examples/fastapi_multi_tenant
+https://github.com/19Alma98/ai-eval-platform/pull/54	chore(deps): update uvicorn requirement from >=0.32.0 to >=0.58.0 in /examples/fastapi_multi_tenant
+https://github.com/19Alma98/ai-eval-platform/pull/51	chore(deps): update fastapi requirement from >=0.115.0 to >=0.168.5 in /examples/fastapi_multi_tenant
+https://github.com/dequa-etl/dequa-etl-tool/pull/57	chore(deps): update sse-starlette requirement from >=3.0.0 to >=4.0.2 in /backend
+https://github.com/dequa-etl/dequa-etl-tool/pull/56	chore(deps): update duckdb requirement from <2.0,>=0.10.0 to >=2.0.1,<3.0 in /backend
+https://github.com/Linkxtr/linkxtr-qrcode/pull/6	chore(deps): update laravel-rust requirement from 0.3 to 0.4
+https://github.com/noisefactorllc/noisemaker/pull/1213	deps(pip): update tensorflow requirement from <3,>=2.22.0 to >=2.22.1,<3
+https://github.com/noisefactorllc/noisemaker/pull/1212	deps(pip): update protobuf requirement from <8,>=7.37.0 to >=7.37.1,<8
+https://github.com/genmeta/dquic/pull/894	build(deps): update smallvec requirement from 1 to 2
+https://github.com/smartcorelib/smartcore/pull/665	chore(deps): update lazymatrix requirement from 0.15.0 to 0.16.2
+https://github.com/rasuvaeff/domain-monitor/pull/61	deps: update symfony/http-client requirement from ^7.0 to ^8.2 in the composer group
+https://github.com/EliteaAI/elitea-sdk/pull/1322	chore(deps-dev): update curl-cffi requirement from <0.17,>=0.15 to >=0.15,<0.18
+https://github.com/bennnnnn/recall/pull/3291	Update uvicorn[standard] requirement from <0.57,>=0.55.0 to >=0.55.0,<0.59 in /apps/api
+https://github.com/Ubunfu/mise/pull/48	Update fastapi requirement from >=0.115 to >=0.168.4
+https://github.com/Ubunfu/mise/pull/47	Update pillow requirement from >=10 to >=13.0.0
+https://github.com/Ubunfu/mise/pull/46	Update uvicorn requirement from >=0.30 to >=0.58.0
+https://github.com/Ubunfu/mise/pull/45	Update httpx requirement from >=0.27 to >=0.29.0
+https://github.com/Ubunfu/mise/pull/44	Update zxing-cpp requirement from >=2.2 to >=3.2.2
+https://github.com/mdellavo/budget/pull/26	Update black requirement from >=24.0 to >=26.12.0
+https://github.com/mdellavo/budget/pull/25	Update flake8 requirement from >=7.0 to >=7.5.0
+https://github.com/mdellavo/fdb-gateway/pull/19	Update pyjwt requirement from >=2.8 to >=2.15.1 in /python-client
+https://github.com/mdellavo/budget/pull/24	Update pre-commit requirement from >=4.0 to >=4.7.0
+https://github.com/mdellavo/fdb-gateway/pull/18	build(deps-dev): Update sphinx requirement from >=7 to >=8.1.3 in /python-client
+https://github.com/mdellavo/budget/pull/23	Update pytest-asyncio requirement from >=0.24 to >=1.5.0
+https://github.com/mdellavo/fdb-gateway/pull/16	Update pytest-asyncio requirement from >=0.23 to >=1.5.0 in /python-client
+https://github.com/mdellavo/budget/pull/22	Update pytest-mock requirement from >=3.14 to >=3.17.0
+https://github.com/mdellavo/fdb-gateway/pull/14	Update grpcio-tools requirement from >=1.60 to >=1.86.1 in /python-client
+https://github.com/mdellavo/fdb-gateway/pull/13	Update grpcio requirement from >=1.60 to >=1.86.1 in /python-client
+https://github.com/jmerhar/house-cost/pull/34	chore(deps-dev): update reportlab requirement from <5.2,>=5.0 to >=5.0,<5.3 in /backend
+https://github.com/jmerhar/house-cost/pull/33	chore(deps): update anthropic requirement from <2.23,>=1.13 to >=1.13,<2.26 in /backend
+https://github.com/chrillebile/ha-agy-agents/pull/6	deps: Update uvicorn requirement from <1.0,>=0.30 to >=0.58.0,<1.0 in /agy_agents
+https://github.com/chrillebile/ha-agy-agents/pull/5	deps: Update wsproto requirement from <2.0,>=1.2 to >=1.3.2,<2.0 in /agy_agents
+https://github.com/chrillebile/ha-agy-agents/pull/4	deps: Update aiofiles requirement from <26.0,>=24.1 to >=25.1.0,<26.0 in /agy_agents
+https://github.com/chrillebile/ha-agy-agents/pull/3	deps: Update fastapi requirement from <1.0,>=0.115 to >=0.168.4,<1.0 in /agy_agents
+https://github.com/chrillebile/ha-agy-agents/pull/2	deps: Update pydantic requirement from <3.0,>=2.9 to >=2.14.4,<3.0 in /agy_agents
+https://github.com/armature-framework/armature-redis/pull/14	deps(rust): Update parking_lot requirement from 0.12 to 0.13
+https://github.com/excon/faraday-excon/pull/58	Update webmock requirement from ~> 5.1 to ~> 6.0
+https://github.com/kumaribaishnabidas/CODEPULSE/pull/15	Update uvicorn requirement from <1,>=0.30 to >=0.58.0,<1 in /services/api
+https://github.com/kumaribaishnabidas/CODEPULSE/pull/8	chore(deps): update alembic requirement from <2,>=1.13 to >=1.20.1,<2 in /services/api
+https://github.com/kumaribaishnabidas/CODEPULSE/pull/7	chore(deps): update pytest requirement from <9,>=8 to >=9.2.0,<10 in /services/api
+https://github.com/TQKNG/DecisionLane/pull/70	build(deps-dev): update pytest-asyncio requirement from <1,>=0.25 to >=0.25,<2 in /backend
+https://github.com/coreystevensdev/fairline/pull/77	chore(deps)(deps): update uvicorn[standard] requirement from >=0.55.0 to >=0.58.0
+https://github.com/coreystevensdev/fairline/pull/76	chore(deps)(deps): update psycopg[binary] requirement from >=3.3.9 to >=3.3.11
+https://github.com/coreystevensdev/fairline/pull/75	chore(deps)(deps): update sqlalchemy[asyncio] requirement from >=2.1.9 to >=2.1.10
+https://github.com/sivaprasadreddyuppuluri/invoice-check/pull/2	Update uv-build requirement from <0.14.0,>=0.13.9 to >=0.13.9,<0.15.0
+https://github.com/coreystevensdev/titletrace/pull/51	chore(deps)(deps): update uvicorn[standard] requirement from >=0.55.0 to >=0.58.0
+https://github.com/carlok/deck-lovers/pull/60	chore(deps): update fastapi requirement from >=0.168.3 to >=0.168.4 in /server
+https://github.com/carlok/deck-lovers/pull/59	chore(deps): update python-multipart requirement from >=0.0.36 to >=0.0.37 in /server
+https://github.com/carlok/deck-lovers/pull/58	chore(deps): update markdown requirement from >=3.11.4 to >=3.11.5 in /converter
+https://github.com/2AMLogic/anvil/pull/1781	Update markdown-it-py requirement from >=4.0.0 to >=4.3.0
+https://github.com/2AMLogic/anvil/pull/1780	Update pyfakefs requirement from >=6.0 to >=6.3.2
+https://github.com/adelaidasofia/google-workspace-mcp/pull/129	chore(deps): update google-auth-oauthlib requirement from >=1.5.0 to >=1.6.0
+https://github.com/adelaidasofia/google-workspace-mcp/pull/128	chore(deps): update google-auth requirement from >=2.63.5 to >=2.63.7
+https://github.com/adelaidasofia/google-workspace-mcp/pull/127	chore(deps): update fastmcp requirement from >=4.2.9 to >=4.2.10
+https://github.com/maxmind/pygeoipupdate/pull/258	Update uv-build requirement from <0.14.0,>=0.10.0 to >=0.10.0,<0.15.0
+https://github.com/maxmind/GeoIP2-python/pull/579	Update uv-build requirement from <0.14.0,>=0.11.28 to >=0.11.28,<0.15.0
+https://github.com/MrTyton/AutomatedFanfic/pull/210	deps(deps): update mcp requirement from >=2.3.0 to >=2.4.1
+https://github.com/maxmind/minfraud-api-python/pull/535	Update uv-build requirement from <0.14.0,>=0.10.0 to >=0.10.0,<0.15.0
+https://github.com/adamkwhite/repo-tui/pull/110	chore(deps-dev): update types-pyyaml requirement from >=6.0.12.20261217 to >=6.0.12.20261223
+https://github.com/maxmind/minfraud-api-ruby/pull/360	Update webmock requirement from ~> 5.1 to ~> 6.0
+https://github.com/soham2008xyz/pc-google-analytics/pull/12	Update yoast/phpunit-polyfills requirement from ^1.1 to ^4.0
+https://github.com/jobeus/cmwgpt/pull/56	chore(deps): update anthropic requirement from >=2.24.0 to >=2.25.0
+https://github.com/jobeus/cmwgpt/pull/55	chore(deps): update regex requirement from >=2026.12.19 to >=2026.12.23
+https://github.com/WhiteSymmetry/kececifractals/pull/89	Update pygments requirement from >=2.21.0 to >=2.21.1
+https://github.com/thalovant/thalovant-rust-sdk/pull/134	chore(deps): update fancy-regex requirement from 0.21.0 to 0.22.0
+https://github.com/aegoroff/tinkoff/pull/37	chore(deps): update mimalloc requirement from 0.1.52 to 3.7.3
+https://github.com/Mysttic/tunnelbox/pull/70	chore(deps): update fastapi requirement from >=0.162.0 to >=0.168.4 in /app
+https://github.com/WSE-research/text2sparql-agent/pull/12	Update pydantic requirement from >=2.0.0 to >=2.14.4

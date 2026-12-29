@@ -1036,3 +1036,46 @@ Measured (locally, no model, no release notes):
 
 Verified locally: ruff, ruff format, mypy strict and the full suite (893
 tests; 211 new, most of them parametrised cases).
+
+## Maintenance — 2026-12-29: range requirements and real bot titles
+
+CI was green on main. Took the roadmap's good first issue on version ranges
+in titles, and found while reading real Dependabot PRs that it was a
+correctness gap, not a cosmetic one: Dependabot's `widen` strategy (the
+default for libraries) keeps the lower bound, so "Update pytest requirement
+from <9,>=8 to >=8,<10" was read as pytest 8 → 8. The notes in `(8, 8]` are
+empty, so a major came back with nothing to check; a `pyproject.toml` diff of
+that shape, or `numpy<2` → `numpy<3`, was not found as a bump at all.
+
+Shipped:
+
+- `bump.range_bump` / `parse_title_range`: a bump whose lower bounds are equal
+  or missing keeps both requirements (`from_spec`, `to_spec`), from the
+  manifest diff (requirements files, PEP 621 and Poetry `pyproject.toml`,
+  `package.json`) or the title. Specs must parse as requirements.
+- `ranges.resolve_ranges`: before the check, each side becomes the newest
+  release its range allows (PEP 440 / npm semver; pre-releases only when
+  named; yanked and file-less PyPI releases skipped; deprecated npm versions
+  skipped when another fits). The report's `versions:` line, the Markdown
+  heading and the JSON say how.
+- `PackageInfo.unavailable`; the registry client keeps each package document
+  for its lifetime (the check read it twice).
+- Found while measuring on real titles: gitmoji prefixes, a second
+  conventional scope, the single-update group suffix and pip extras in the
+  name stopped titles from parsing or named a project PyPI does not have.
+- `scripts/range_scan.py`, `data/requirement-titles.tsv`, ADR 0016.
+
+Measured (locally, no model, PyPI as of 2026-12-29, 300 real titles):
+
+- 24 have a range whose lower bound does not move (21 widened, 3 upper bound
+  only); all 24 resolve on PyPI. Titles that give two different versions of a
+  package on PyPI: 219 → 262. Titles with no bump: 17 → 5 (Composer, Cargo).
+- `check` on a widened `pyproject.toml` diff: pytest 8.4.2 → 9.2.0 and numpy
+  1.26.4 → 2.6.0, where it used to stop with "no dependency bump found".
+- Not measured: answers. GitHub is not reachable from this sandbox, so the
+  notes for these bumps are checked only in CI (`test_live.py`, pypa/
+  pip-audit#920), and the dataset has no widened bump to score (roadmap).
+
+Verified locally: ruff, ruff format, mypy strict and the full suite (938
+pass, 5 skipped; 45 new, plus 2 live tests: the PyPI one also ran locally,
+the GitHub one runs only in CI).

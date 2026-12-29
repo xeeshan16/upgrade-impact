@@ -249,7 +249,10 @@ flowchart LR
 1. **Bump.** Manifest diffs give exact names and versions; the PR body
    (Renovate's table, Dependabot's group table and "Updates `pkg` from A to B"
    lines, skipping the notes Dependabot quotes) and the title fill the gaps
-   (lock-file-only PRs). A grouped PR gives one bump per package, each with its
+   (lock-file-only PRs). A range whose lower bound does not move (`numpy<2`
+   to `numpy<3`, or Dependabot's widened `pytest>=8,<9` to `>=8,<10`) is read
+   from the registry instead: each side is the newest release its range
+   allows, and the report says so (ADR 0016). A grouped PR gives one bump per package, each with its
    own slice of the PR body as last-resort notes, and the PR's verdict is the
    worst of them.
 2. **Release notes.** The package's repository comes from PyPI `project_urls` or
@@ -786,6 +789,43 @@ That rule was set on the dev split before the test split was scanned once.
 The dataset's labels come from code fixes, not runtime breakage, so this
 measures the floor, not recall.
 
+### After 0.1.0: requirement ranges and real bot titles (no model)
+
+Dependabot's `widen` strategy keeps a requirement's lower bound: "Update
+pytest requirement from <9,>=8 to >=8,<10". Read by lower bound that was
+pytest 8 → 8, so the notes in between were empty and a major came back with
+nothing to check; `numpy<2` → `numpy<3` was not found as a bump at all. Such
+ranges are now read from the registry (ADR 0016):
+
+```text
+$ upgrade-impact check widen.diff --no-llm     # "pytest>=8,<9" -> "pytest>=8,<10" in pyproject.toml
+upgrade-impact: pytest 8.4.2 -> 9.2.0 (pypi)
+versions: newest releases the ranges allow: `<9,>=8` allows 8.4.2 at most, `<10,>=8` allows 9.2.0
+```
+
+(Run locally on 2026-12-29 against the real PyPI; the release notes come from
+GitHub, which this sandbox cannot reach, so CI checks the rest on
+pypa/pip-audit#920, cyclonedx-python-lib `>=5,<11` → `>=5,<12`.)
+
+To see how often this matters, `scripts/range_scan.py` reads
+`data/requirement-titles.tsv`: the 300 newest merged Dependabot
+"requirement" PRs opened between 2026-10-01 and 2026-12-28 (GitHub search,
+collected 2026-12-29). Run locally, no model, PyPI as of 2026-12-29:
+
+| of 300 real titles | before | now |
+|---|---|---|
+| a range whose lower bound does not move | 24 read as no move or no version | 24 resolved on PyPI (21 widened, 3 upper bound only) |
+| two different versions of a package on PyPI | 219 | 262 |
+| no bump read from the title | 17 | 5 |
+
+The other 19 of the 43 came from the measuring itself: 9 titles did not parse
+(a gitmoji prefix such as "⬆ Bump ...", "chore(deps)(deps):", Dependabot's
+"... in the pip group") and 10 kept pip extras in the name
+(`uvicorn[standard]`), which PyPI does not know. The 5 left are Composer,
+Cargo and `[PHP]:` titles. **This measures reading the bump, not answers**:
+the dataset's miner still reads titles by lower bound and skips `8 → 8`, so
+the labelled set has no widened bump yet (roadmap).
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -931,7 +971,11 @@ on a span.
   "in favour of", "replaced by", "instead of"); a notice that names neither the
   replacement nor the API that lost a parameter (httpx's own `app` notice names
   only the replacement) leaves the other calls "possible".
-- Version ranges in titles such as `>=0.27,<0.29` resolve to the lower bound.
+- A requirement is read by its lower bound when that moves (`>=0.27,<0.28`
+  to `>=0.28.1,<0.29` is 0.27 to 0.28.1). Only a range with no lower bound,
+  or the same one on both sides, is read from the registry, as the newest
+  release it allows today: a lock file that holds an older release is not
+  read for it, and an old PR reads up to today's newest release in its range.
 - Version skew is claimed only where the code imports the bumped package
   type-only or checks `instanceof` against it in a file that also imports
   the package keeping the old copy; a type imported with a plain `import`,

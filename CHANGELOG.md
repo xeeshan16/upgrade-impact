@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Range requirements whose lower bound does not move are read from the
+  registry: an upper bound only (`numpy<2` to `numpy<3`) or Dependabot's
+  widened range (`pytest>=8,<9` to `pytest>=8,<10`). Each side becomes the
+  newest release its range allows (pre-releases only when the range names
+  one; yanked PyPI releases and, when another version fits, deprecated npm
+  versions skipped). They used to be dropped from the manifest diff, or read
+  from the title as 8 → 8 with no notes in between. Reports gain a
+  `versions:` line, and the JSON `from_spec`, `to_spec` and `resolution`.
+  Specs from a title must parse, so no other title text reaches a report.
+  `scripts/range_scan.py` and `data/requirement-titles.tsv` (300 real
+  titles). ADR 0016.
+
 - The runtime floor is the lowest version the project runs or tests on, not
   only what its manifest declares: `.nvmrc`, `.node-version`,
   `.python-version`, `.tool-versions`, Heroku's `runtime.txt`, the root
@@ -122,6 +134,17 @@ All notable changes to this project are documented here. The format follows
   than once in a file are not followed. ADR 0007.
 
 ### Fixed
+
+- Bot titles that did not parse: a gitmoji before the bot's words ("⬆ Bump
+  httpx from ..."), a second scope ("chore(deps)(deps): update ...") and
+  Dependabot's single-update group suffix ("... in the pip group"). pip
+  extras are dropped from a title's package name (`uvicorn[standard]` is
+  `uvicorn` on PyPI). The miner reads titles with the same parser, so a new
+  mining run can find bumps it skipped before; the committed dataset is
+  unchanged.
+
+- A package's registry document is fetched once per check instead of once
+  per lookup.
 
 - README.md was 31 MB: a scripted edit replaced an empty string and put the
   new "What I'd do next" paragraph between every character of the file.

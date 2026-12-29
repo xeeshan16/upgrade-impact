@@ -99,6 +99,11 @@ impact" trustworthy comes first.
   package's sections are `config` usages. The dataset cannot measure it
   (mined bumps are of imported packages); on the dev split 3 of 61 PyPI
   bumps have such a section and no labelled fix is a config file.*
+- [ ] **Widened ranges in the dataset.** `mine` reads titles by lower bound
+  and skips `8 -> 8` as not a major, so the labelled set has no widened or
+  upper-bound-only bump (24 of 300 recent "requirement" titles have that
+  shape, ADR 0016). Resolve them with the registry as of the PR's merge date
+  and mine them, so the answers on such bumps get a number.
 - [ ] **Config-only bumps, measured.** Mine Dependabot PRs for ruff, mypy,
   pytest plugins and flake8 plugins whose follow-up commit edits a config
   file (today `mine` keeps only bumps of imported packages), and run the
@@ -158,9 +163,17 @@ impact" trustworthy comes first.
 
 ## Good first issues
 
-- [ ] **good first issue**: resolve version ranges in titles such as
+- [x] **good first issue**: resolve version ranges in titles such as
   `>=0.27,<0.29` to the upper bound when the manifest diff is missing (today
-  they resolve to the lower bound).
+  they resolve to the lower bound). *Done after 0.1.0 (ADR 0016) where the
+  lower bound says nothing (an upper bound only, or a widened range), from
+  the manifest diff or the title: each side is the newest release its range
+  allows. A lower bound that moves is still the version, which is what the
+  bot chose.*
+- [ ] **The old version from the lock file.** A widened range's old side is
+  the newest release the old range allows; `poetry.lock`, `uv.lock` or
+  `package-lock.json` at the PR's base can say the project is on an older
+  one, and the notes should start there.
 - [x] **good first issue**: read `.nvmrc`, `.python-version` and the CI
   matrix as extra evidence for the runtime floor (only the root manifest is
   read today). *Done after 0.1.0 (ADR 0015), with `.tool-versions`, the

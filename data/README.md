@@ -25,6 +25,14 @@ qualifying case. Merges span 2023-11 to 2026-11. Impact cases come from 15
 merge-commit PRs and 46 squash merges with a human co-author. All 280 labelled
 files have line labels that map onto the snapshot.
 
+## `requirement-titles.tsv`
+
+Not labelled and not used by the eval: the URL and title of the 300 newest
+merged Dependabot PRs with "requirement from" in the title, opened between
+2026-10-01 and 2026-12-28, as GitHub's search API returned them on
+2026-12-29. `scripts/range_scan.py` reads it to count how titles are read
+(ADR 0016). The titles are public PR titles.
+
 ## Rebuild it
 
 ```bash
