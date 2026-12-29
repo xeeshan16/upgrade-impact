@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from upgrade_impact.models import (
+    Bump,
     BumpReport,
     ClaimResult,
     ClaimStatus,
@@ -344,6 +345,7 @@ def _text_header(report: BumpReport) -> list[str]:
     idx = report.index
     out = [
         f"upgrade-impact: {bump.label}",
+        *([f"versions: {bump.resolution}"] if bump.resolution else []),
         notes,
         f"code: {idx.usages - idx.config_usages} usage(s) of "
         f"{', '.join(idx.import_names) or bump.package} "
@@ -460,12 +462,17 @@ def _markdown_skew(report: BumpReport) -> list[str]:
     return [*out, ""]
 
 
+def _markdown_heading(bump: Bump) -> list[str]:
+    out = [f"### `{bump.package}` {bump.from_version or '?'} → {bump.to_version}", ""]
+    if bump.resolution:
+        out.extend([f"<sub>Versions: {bump.resolution}.</sub>", ""])
+    return out
+
+
 def _markdown_bumps(report: Report) -> list[str]:
     out: list[str] = []
     for bump_report in report.ordered():
-        bump = bump_report.bump
-        out.append(f"### `{bump.package}` {bump.from_version or '?'} → {bump.to_version}")
-        out.append("")
+        out.extend(_markdown_heading(bump_report.bump))
         out.append(f"**{_VERDICT_TEXT[bump_report.verdict]}**. {_headline(bump_report)}.")
         out.append("")
         if why := _why(bump_report):

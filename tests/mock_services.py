@@ -72,7 +72,10 @@ PYPI_HTTPX = {
             "Source": "https://github.com/encode/httpx",
         },
     },
-    "releases": {v: [] for v in ["0.26.0", "0.27.0", "0.27.1", "0.27.2", "0.28.0", "0.28.1"]},
+    "releases": {
+        v: [{"filename": f"httpx-{v}.tar.gz", "yanked": False}]
+        for v in ["0.26.0", "0.27.0", "0.27.1", "0.27.2", "0.28.0", "0.28.1"]
+    },
 }
 NPM_EXPRESS = {
     "name": "express",

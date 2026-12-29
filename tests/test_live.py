@@ -11,11 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from upgrade_impact.bump import resolve_bumps
 from upgrade_impact.config import Settings
 from upgrade_impact.models import Bump, Ecosystem
 from upgrade_impact.notes import collect_notes
 from upgrade_impact.pipeline import run_check, target_from_pr
 from upgrade_impact.providers.fake import FakeChat
+from upgrade_impact.ranges import resolve_ranges
 from upgrade_impact.sources.github import GitHubClient, parse_pr_url, token_from_env
 from upgrade_impact.sources.registry import RegistryClient
 
@@ -71,3 +73,47 @@ def test_check_a_real_dependabot_pr(tmp_path: Path) -> None:
     assert "0.28.0" in result.notes_versions
     assert result.index.files_importing > 0
     assert result.results, "the fake extractor should find the removals in the 0.28.0 notes"
+
+
+@pytest.mark.live
+@live
+def test_ranges_read_from_the_real_pypi() -> None:
+    registry = RegistryClient()
+    title = "chore(deps): update pytest requirement from <9.0.0,>=8.3.0 to >=8.3.0,<10.0.0"
+    [bump] = resolve_ranges(resolve_bumps(title=title, ecosystem=Ecosystem.PYPI), registry.package)
+    assert bump.from_version is not None
+    assert bump.from_version.startswith("8.")
+    assert bump.to_version.startswith("9.")
+
+
+# pypa/pip-audit widens its cyclonedx-python-lib range for every major: this one
+# moved `>=5,<11` to `>=5,<12`, which used to read as 5 -> 5.
+WIDENED_PR = "https://github.com/pypa/pip-audit/pull/920"
+
+
+@pytest.mark.live
+@live_github
+def test_check_a_real_widened_range_pr(tmp_path: Path) -> None:
+    ref = parse_pr_url(WIDENED_PR)
+    assert ref is not None
+    github = GitHubClient(token=token_from_env(os.environ))
+    target = target_from_pr(ref, github, None)
+    [bump] = target.bumps
+    assert bump.package == "cyclonedx-python-lib"
+    assert bump.to_spec is not None
+    assert bump.is_range
+    report = run_check(
+        target,
+        chat=None,
+        registry=RegistryClient(),
+        github=github,
+        settings=Settings(cache_dir=str(tmp_path)),
+        env={},
+    )
+    [result] = report.bumps
+    assert result.bump.from_version is not None
+    assert result.bump.from_version.startswith("10.")
+    assert result.bump.to_version.startswith("11.")
+    assert result.bump.resolution is not None
+    assert any(v.startswith("11.0") for v in result.notes_versions), result.notes_versions
+    assert result.index.files_importing > 0

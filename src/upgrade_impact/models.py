@@ -28,6 +28,25 @@ class Bump(BaseModel):
         default=None, description="Manifest file the bump was read from, if any."
     )
     source: str = Field(description="How the bump was found: title, manifest-diff or flags.")
+    from_spec: str | None = Field(
+        default=None,
+        description="The old requirement, when its versions are read from the registry: a "
+        "range whose lower bound says nothing about the move (``<2``, or ``>=8,<9`` widened "
+        "to ``>=8,<10``).",
+    )
+    to_spec: str | None = Field(
+        default=None, description="The new requirement, when ``from_spec`` is set."
+    )
+    resolution: str | None = Field(
+        default=None,
+        description="How the versions were read from the ranges, e.g. ``>=8,<9`` allows "
+        "8.4.2 at most and ``>=8,<10`` allows 9.2.0.",
+    )
+
+    @property
+    def is_range(self) -> bool:
+        """Whether the versions still have to be read from the registry."""
+        return self.to_spec is not None and self.resolution is None
 
     @property
     def label(self) -> str:

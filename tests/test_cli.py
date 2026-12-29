@@ -389,3 +389,39 @@ def test_ci_outputs_json_summary_and_annotations(
         n.startswith("::notice file=app/http.py,line=9,title=httpx 0.28.1%3A ") for n in notices
     )
     assert not [line for line in out.splitlines() if line.startswith("::warning ")]
+
+
+def test_a_widened_range_is_read_from_the_registry(
+    services: Services,
+    capsys: pytest.CaptureFixture[str],
+    sample_repo: Path,
+    tmp_path: Path,
+) -> None:
+    # Dependabot's `widen` strategy keeps the lower bound: read by it alone, this
+    # moved from 0.27 to 0.27 and found no bump at all.
+    path = tmp_path / "widen.diff"
+    path.write_text(
+        "--- a/pyproject.toml\n+++ b/pyproject.toml\n"
+        '@@ -3 +3 @@\n-    "httpx>=0.27,<0.28",\n+    "httpx>=0.27,<0.29",\n'
+    )
+    code, out, err = run(
+        capsys, "check", str(path), "--repo", str(sample_repo), "--no-llm", "--format", "json"
+    )
+    assert code == 0, err
+    [bump] = json.loads(out)["bumps"]
+    assert (bump["bump"]["from_version"], bump["bump"]["to_version"]) == ("0.27.2", "0.28.1")
+    assert (bump["bump"]["from_spec"], bump["bump"]["to_spec"]) == ("<0.28,>=0.27", "<0.29,>=0.27")
+    assert bump["notes_versions"] == ["0.28.0", "0.28.1"]
+
+    code, out, _ = run(capsys, "check", str(path), "--repo", str(sample_repo), "--no-llm")
+    assert out.splitlines()[:2] == [
+        "upgrade-impact: httpx 0.27.2 -> 0.28.1 (pypi)",
+        "versions: newest releases the ranges allow: `<0.28,>=0.27` allows 0.27.2 at most, "
+        "`<0.29,>=0.27` allows 0.28.1",
+    ]
+    code, md, _ = run(
+        capsys, "check", str(path), "--repo", str(sample_repo), "--no-llm", "--format", "markdown"
+    )
+    assert md.startswith(
+        "### `httpx` 0.27.2 → 0.28.1\n\n<sub>Versions: newest releases the ranges allow:"
+    )

@@ -10,7 +10,9 @@ from upgrade_impact.bump import (
     is_group_title,
     parse_body_table,
     parse_title,
+    parse_title_range,
     patch_lines,
+    range_bump,
     resolve_bumps,
     split_unified_diff,
 )
@@ -305,3 +307,134 @@ def test_explicit_ecosystem_filters_manifest_bumps() -> None:
     ]
     assert [b.package for b in resolve_bumps(files=files, ecosystem=Ecosystem.NPM)] == ["express"]
     assert len(resolve_bumps(files=files)) == 2
+
+
+# Real Dependabot titles (pip ecosystem, widen and upper-bound strategies).
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Update pytest requirement from <9,>=8 to >=8,<10", ("pytest", "<9,>=8", ">=8,<10")),
+        ("Update pypdf requirement from <7,>=4 to >=4,<8", ("pypdf", "<7,>=4", ">=4,<8")),
+        ("Update numpy requirement from <2 to <3", ("numpy", "<2", "<3")),
+        ("Update setuptools requirement from <81 to <85", ("setuptools", "<81", "<85")),
+        (
+            "build(deps): update habluetooth requirement from <10 to <11",
+            ("habluetooth", "<10", "<11"),
+        ),
+        (
+            "Update pydantic requirement from <2,>=1.10 to >=1.10,<3 in /backend",
+            ("pydantic", "<2,>=1.10", ">=1.10,<3"),
+        ),
+    ],
+)
+def test_parse_title_range(title: str, expected: tuple[str, str, str]) -> None:
+    assert parse_title_range(title) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # The lower bound moves: an ordinary bump, read by parse_title.
+        "Update httpx requirement from >=0.27 to >=0.29.0",
+        "Update httpx requirement from <1,>=0.28 to >=0.29.0,<1",
+        "Update tavern requirement from ==3.7.* to ==4.0.*",
+        "Bump httpx from 0.27.0 to 0.28.1",
+        "Update pytest requirement from <9,>=8 to <9,>=8",
+    ],
+)
+def test_titles_that_are_not_ranges(title: str) -> None:
+    assert parse_title_range(title) is None
+
+
+def test_ranges_in_manifests() -> None:
+    [widened, upper] = bumps_from_manifest(
+        "pyproject.toml",
+        ['    "pytest>=8,<9",', '    "numpy<2",', '    "rich>=13"'],
+        ['    "pytest>=8,<10",', '    "numpy<3",', '    "rich>=13"'],
+    )
+    assert (widened.package, widened.from_spec, widened.to_spec) == ("pytest", "<9,>=8", "<10,>=8")
+    assert (widened.from_version, widened.to_version, widened.is_range) == ("8", "8", True)
+    assert (upper.package, upper.from_version, upper.to_version) == ("numpy", None, "3")
+    assert (upper.from_spec, upper.to_spec) == ("<2", "<3")
+    [req] = bumps_from_manifest("requirements.txt", ["numpy<2  # pinned"], ["numpy<3  # pinned"])
+    assert (req.from_spec, req.to_spec) == ("<2", "<3")
+    [poetry] = bumps_from_manifest("pyproject.toml", ['numpy = "<2"'], ['numpy = "<3"'])
+    assert (poetry.from_spec, poetry.to_spec) == ("<2", "<3")
+    [npm] = bumps_from_manifest("package.json", ['    "x": "<3",'], ['    "x": "<4",'])
+    assert (npm.ecosystem, npm.from_spec, npm.to_spec) == (Ecosystem.NPM, "<3", "<4")
+    # The same range written in another order is not a bump.
+    assert bumps_from_manifest("pyproject.toml", ['"pytest>=8,<9"'], ['"pytest<9, >=8"']) == []
+    # An ordinary bump keeps no specs.
+    [plain] = bumps_from_manifest(
+        "pyproject.toml", ['"httpx>=0.27,<0.28"'], ['"httpx>=0.28.1,<0.29"']
+    )
+    assert (plain.from_version, plain.to_version, plain.to_spec) == ("0.27", "0.28.1", None)
+
+
+def test_range_titles_in_resolve_bumps() -> None:
+    title = "Update pytest requirement from <9,>=8 to >=8,<10"
+    [bump] = resolve_bumps(title=title, head_ref="dependabot/pip/pytest-gte-8-and-lt-10")
+    assert (bump.source, bump.from_spec, bump.to_spec) == ("title", "<9,>=8", ">=8,<10")
+    # The manifest diff wins over the title.
+    files = [FileDiff("pyproject.toml", ['  "pytest>=8,<9",'], ['  "pytest>=8,<10",'])]
+    [bump] = resolve_bumps(title=title, files=files)
+    assert (bump.source, bump.manifest) == ("manifest-diff", "pyproject.toml")
+    with pytest.raises(BumpError, match="--ecosystem"):
+        resolve_bumps(title="Update numpy requirement from <2 to <3")
+
+
+def test_range_specs_that_do_not_parse_are_refused() -> None:
+    assert range_bump(Ecosystem.PYPI, "x", "<2", "<3 @someone", source="title") is None
+    assert range_bump(Ecosystem.NPM, "x", "<2", "<3 javascript:alert(1)", source="title") is None
+    assert (
+        resolve_bumps(
+            title="Update x requirement from <2 to <3 please @someone", ecosystem=Ecosystem.PYPI
+        )
+        == []
+    )
+
+
+# Real titles: gitmoji prefixes (FastAPI, pydantic) and Dependabot's single-update
+# group suffix used to stop the title from parsing at all.
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("⬆ Bump httpx from 0.27.0 to 0.28.1", ("httpx", "0.27.0", "0.28.1")),
+        ("⬆️ Bump ruff from 0.8.0 to 0.9.0", ("ruff", "0.8.0", "0.9.0")),
+        (":arrow_up: Bump ruff from 0.8.0 to 0.9.0", ("ruff", "0.8.0", "0.9.0")),
+        ("Bump httpx from 0.27.0 to 0.28.1 in the pip group", ("httpx", "0.27.0", "0.28.1")),
+        (
+            "Bump httpx from 0.27.0 to 0.28.1 in /backend in the pip group",
+            ("httpx", "0.27.0", "0.28.1"),
+        ),
+        (
+            "⬆ Update pytest requirement from <9.0.0,>=7.0.1 to >=9.1.1,<10.0.0",
+            ("pytest", "7.0.1", "9.1.1"),
+        ),
+        (
+            "Update django requirement from <7,>=5.2 to >=5.2.18,<7 in the pip group",
+            ("django", "5.2", "5.2.18"),
+        ),
+        # A repository prefix that has its own scope: "chore(deps)" + "(deps)".
+        (
+            "chore(python)(deps-dev): update mypy requirement from >=2.4.1 to >=2.5.0",
+            ("mypy", "2.4.1", "2.5.0"),
+        ),
+        # pip extras are not part of the project's name on PyPI.
+        (
+            "chore(deps)(deps): update psycopg[binary] requirement from >=3.3.9 to >=3.3.11",
+            ("psycopg", "3.3.9", "3.3.11"),
+        ),
+        ("Bump uvicorn[standard] from 0.55.0 to 0.58.0", ("uvicorn", "0.55.0", "0.58.0")),
+    ],
+)
+def test_parse_title_prefixes_and_suffixes(
+    title: str, expected: tuple[str, str | None, str]
+) -> None:
+    assert parse_title(title) == expected
+
+
+def test_range_title_with_a_gitmoji_and_group() -> None:
+    title = "⬆ Update phonenumbers requirement from <9,>=8 to >=8,<10 in the python-packages group"
+    assert parse_title_range(title) == ("phonenumbers", "<9,>=8", ">=8,<10")
+    assert is_group_title("⬆ Bump the pip group with 2 updates")

@@ -12,6 +12,12 @@ Three sources, most precise first:
 Grouped PRs (``Bump the pip group with 3 updates``) carry one bump per package;
 every one of them is returned.
 
+A requirement's lower bound is usually the version it moves to. When it is not,
+the bump keeps both requirements (``from_spec`` / ``to_spec``) and
+:mod:`upgrade_impact.ranges` reads the versions from the registry: an upper
+bound only (``numpy<2`` to ``numpy<3``), or a range widened with the same lower
+bound (Dependabot's ``widen`` strategy, ``>=8,<9`` to ``>=8,<10``).
+
 Lock files are ignored: they also list transitive dependencies, which would
 turn one bump into dozens.
 """
@@ -23,19 +29,28 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 
 from upgrade_impact.models import Bump, Ecosystem
-from upgrade_impact.versions import version_from_spec
+from upgrade_impact.npm_semver import satisfies
+from upgrade_impact.versions import Ver, version_from_spec
 
-_CONVENTIONAL_PREFIX = re.compile(r"^(?:\[[^\]]*\]\s*)*(?:[\w-]+(?:\([^)]*\))?!?:\s*)?")
+# Leading tags before the bot's own words: a gitmoji or its shortcode (FastAPI's
+# and pydantic's "⬆ Bump ...", ":arrow_up: Bump ..."), "[pre-commit]" style tags
+# and a conventional-commit type ("chore(deps): ", "chore(deps)(deps): " when a
+# repository's prefix already has a scope).
+_CONVENTIONAL_PREFIX = re.compile(
+    r"^(?:(?::[a-z0-9_+-]+:|[^\w\s\[]+)\s+)*(?:\[[^\]]*\]\s*)*(?:[\w-]+(?:\([^)]*\))*!?:\s*)?"
+)
+# What Dependabot appends: the manifest's folder and, for a group with one update,
+# the group ("... in /backend in the pip group").
+_TITLE_SUFFIX = r"(?: in (?P<dir>\S+?))?(?: in the \S+ group)?"
 
 _TITLE_PATTERNS = [
+    re.compile(rf"^bump (?P<pkg>\S+) from (?P<from>\S+) to (?P<to>\S+?){_TITLE_SUFFIX}$", re.I),
     re.compile(
-        r"^bump (?P<pkg>\S+) from (?P<from>\S+) to (?P<to>\S+?)(?: in (?P<dir>\S+))?$", re.I
-    ),
-    re.compile(
-        r"^update (?P<pkg>\S+) requirement from (?P<from>.+?) to (?P<to>.+?)(?: in (?P<dir>\S+))?$",
+        rf"^update (?P<pkg>\S+) requirement from (?P<from>.+?) to (?P<to>.+?){_TITLE_SUFFIX}$",
         re.I,
     ),
     re.compile(r"^upgrade (?P<pkg>\S+) from (?P<from>\S+) to (?P<to>\S+)$", re.I),
@@ -99,7 +114,90 @@ def _clean_version(raw: str) -> str | None:
 
 
 def _clean_package(raw: str) -> str:
-    return raw.strip().strip("`'\"*")
+    """The package's name: quotes dropped, and pip extras too (``uvicorn[standard]``
+    is the ``uvicorn`` project; npm names cannot contain brackets)."""
+    return re.sub(r"\[[^\]]*\]$", "", raw.strip().strip("`'\"*")).strip()
+
+
+_UPPER_BOUND = re.compile(r"<=?\s*v?(?P<v>\d[\w.+-]*)")
+_REQUIREMENT_TITLE = _TITLE_PATTERNS[1]
+
+
+def _spec_key(spec: str) -> str:
+    parts = re.split(r"\s*,\s*", re.sub(r"\s+", " ", spec.strip().strip("`'\"")))
+    return ",".join(sorted(p.replace(" ", "") for p in parts if p))
+
+
+def upper_bound(spec: str) -> str | None:
+    """The highest version a ``<`` / ``<=`` bound in ``spec`` names (``<2,>=1`` -> ``2``)."""
+    found = [Ver(m.group("v").rstrip(".,;")) for m in _UPPER_BOUND.finditer(spec)]
+    return max(found).raw if found else None
+
+
+def _valid_spec(spec: str, ecosystem: Ecosystem) -> bool:
+    """Whether ``spec`` is a requirement the registry lookup can read. Specs from a
+    title end up in reports, so anything else is refused rather than echoed."""
+    if ecosystem == Ecosystem.NPM:
+        return satisfies("0.0.0", spec) is not None
+    try:
+        SpecifierSet(spec.replace(" ", ""))
+    except InvalidSpecifier:
+        return False
+    return True
+
+
+def range_bump(
+    ecosystem: Ecosystem,
+    package: str,
+    old_spec: str,
+    new_spec: str,
+    *,
+    source: str,
+    manifest: str | None = None,
+) -> Bump | None:
+    """A bump between two requirements whose lower bounds do not describe the move:
+    one of them has no lower bound (``<2``), or both have the same one (a widened
+    range). The versions are placeholders until the registry is read
+    (:func:`upgrade_impact.ranges.resolve_ranges`). ``None`` for an ordinary bump
+    or two requirements that are the same."""
+    old_spec, new_spec = old_spec.strip().strip("`'\""), new_spec.strip().strip("`'\"")
+    if not old_spec or not new_spec or _spec_key(old_spec) == _spec_key(new_spec):
+        return None
+    if not (_valid_spec(old_spec, ecosystem) and _valid_spec(new_spec, ecosystem)):
+        return None
+    old_low, new_low = version_from_spec(old_spec), version_from_spec(new_spec)
+    if old_low and new_low and Ver(old_low) != Ver(new_low):
+        return None
+    to_version = new_low or upper_bound(new_spec)
+    if not to_version or (new_low is None and upper_bound(new_spec) is None):
+        return None
+    return Bump(
+        ecosystem=ecosystem,
+        package=package,
+        from_version=old_low,
+        to_version=to_version,
+        manifest=manifest,
+        source=source,
+        from_spec=old_spec,
+        to_spec=new_spec,
+    )
+
+
+def parse_title_range(title: str) -> tuple[str, str, str] | None:
+    """``(package, old_spec, new_spec)`` from Dependabot's ``Update X requirement from
+    A to B`` title when the lower bounds do not say where the package moves
+    (``from <2 to <3``, ``from <9,>=8 to >=8,<10``)."""
+    text = _CONVENTIONAL_PREFIX.sub("", title.strip()).strip()
+    match = _REQUIREMENT_TITLE.match(text)
+    if not match:
+        return None
+    old, new = match.group("from").strip("`"), match.group("to").strip("`")
+    old_low, new_low = version_from_spec(old), version_from_spec(new)
+    if old_low and new_low and Ver(old_low) != Ver(new_low):
+        return None
+    if _spec_key(old) == _spec_key(new) or (new_low is None and upper_bound(new) is None):
+        return None
+    return _clean_package(match.group("pkg")), old, new
 
 
 def parse_title(title: str) -> tuple[str, str | None, str] | None:
@@ -239,8 +337,16 @@ def patch_lines(patch: str) -> tuple[list[str], list[str]]:
     return removed, added
 
 
-def _python_entries(lines: Iterable[str], *, poetry_style: bool) -> dict[str, tuple[str, str]]:
-    entries: dict[str, tuple[str, str]] = {}
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    name: str
+    version: str | None
+    """The lower bound or pin; ``None`` for an upper bound only (``<2``)."""
+    spec: str
+
+
+def _python_entries(lines: Iterable[str], *, poetry_style: bool) -> dict[str, _Entry]:
+    entries: dict[str, _Entry] = {}
     for raw in lines:
         line = raw.split(" #", 1)[0].strip().rstrip("\\").strip()
         if not line or line.startswith(("#", "-", "[")):
@@ -250,9 +356,9 @@ def _python_entries(lines: Iterable[str], *, poetry_style: bool) -> dict[str, tu
             if match and match.group("name").lower() not in ("python", "version", "name"):
                 spec = match.group("spec") or match.group("spec2") or ""
                 version = version_from_spec(spec)
-                if version:
+                if version or upper_bound(spec):
                     name = match.group("name")
-                    entries[canonicalize_name(name)] = (name, version)
+                    entries[canonicalize_name(name)] = _Entry(name, version, spec.strip())
                     continue
         text = line.strip().strip(",").strip().strip("\"'")
         if "==" not in text and not re.search(r"[<>=~!]", text):
@@ -261,14 +367,15 @@ def _python_entries(lines: Iterable[str], *, poetry_style: bool) -> dict[str, tu
             requirement = Requirement(text)
         except InvalidRequirement:
             continue
-        version = version_from_spec(str(requirement.specifier))
-        if version:
-            entries[canonicalize_name(requirement.name)] = (requirement.name, version)
+        spec = str(requirement.specifier)
+        version = version_from_spec(spec)
+        if version or upper_bound(spec):
+            entries[canonicalize_name(requirement.name)] = _Entry(requirement.name, version, spec)
     return entries
 
 
-def _npm_entries(lines: Iterable[str]) -> dict[str, tuple[str, str]]:
-    entries: dict[str, tuple[str, str]] = {}
+def _npm_entries(lines: Iterable[str]) -> dict[str, _Entry]:
+    entries: dict[str, _Entry] = {}
     for line in lines:
         match = _PACKAGE_JSON_ENTRY.match(line)
         if not match:
@@ -276,9 +383,10 @@ def _npm_entries(lines: Iterable[str]) -> dict[str, tuple[str, str]]:
         name, spec = match.group("name"), match.group("spec")
         if name in _PACKAGE_JSON_NON_DEPS or not _NPM_SPEC.match(spec):
             continue
-        version = version_from_spec(spec.split("@")[-1] if spec.startswith("npm:") else spec)
-        if version:
-            entries[name] = (name, version)
+        spec = spec.split("@")[-1] if spec.startswith("npm:") else spec
+        version = version_from_spec(spec)
+        if version or upper_bound(spec):
+            entries[name] = _Entry(name, version, spec.strip())
     return entries
 
 
@@ -298,16 +406,24 @@ def bumps_from_manifest(path: str, removed: list[str], added: list[str]) -> list
     else:
         return []
     bumps: list[Bump] = []
-    for key, (name, new) in after.items():
+    for key, new in after.items():
         old = before.get(key)
-        if old is None or old[1] == new:
+        if old is None:
+            continue
+        ranged = range_bump(
+            ecosystem, new.name, old.spec, new.spec, source="manifest-diff", manifest=path
+        )
+        if ranged is not None:
+            bumps.append(ranged)
+            continue
+        if old.version is None or new.version is None or old.version == new.version:
             continue
         bumps.append(
             Bump(
                 ecosystem=ecosystem,
-                package=name,
-                from_version=old[1],
-                to_version=new,
+                package=new.name,
+                from_version=old.version,
+                to_version=new.version,
                 manifest=path,
                 source="manifest-diff",
             )
@@ -335,6 +451,26 @@ def _key(ecosystem: Ecosystem, package: str) -> tuple[Ecosystem, str]:
     return ecosystem, name
 
 
+def _add_title_range(
+    found: dict[tuple[Ecosystem, str], Bump],
+    title_range: tuple[str, str, str],
+    guessed: Ecosystem | None,
+) -> None:
+    """The title's ``requirement from <2 to <3`` bump, unless the manifest diff had it."""
+    package, old_spec, new_spec = title_range
+    eco = guessed or (Ecosystem.NPM if package.startswith("@") else None)
+    if eco is None:
+        if not found:
+            raise BumpError(
+                f"found {package!r} in the title but could not tell whether it is a PyPI "
+                "or npm package; pass --ecosystem"
+            )
+        return
+    ranged = range_bump(eco, package, old_spec, new_spec, source="title")
+    if ranged is not None:
+        found.setdefault(_key(ranged.ecosystem, ranged.package), ranged)
+
+
 def resolve_bumps(
     *,
     title: str | None = None,
@@ -356,9 +492,12 @@ def resolve_bumps(
     fallbacks: list[tuple[str, str | None, str, str]] = [
         (pkg, start, end, "pr-body") for pkg, start, end in parse_body_table(body or "")
     ]
-    parsed_title = parse_title(title) if title else None
+    title_range = parse_title_range(title) if title else None
+    parsed_title = None if title_range else (parse_title(title) if title else None)
     if parsed_title:
         fallbacks.append((*parsed_title, "title"))
+    if title_range:
+        _add_title_range(found, title_range, guessed)
     for package, start, end, source in fallbacks:
         eco = guessed
         if eco is None:

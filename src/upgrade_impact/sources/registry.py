@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import tarfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -54,6 +55,9 @@ class PackageInfo:
     versions: list[str] = field(default_factory=list)
     manifests: dict[str, PublishedManifest] = field(default_factory=dict)
     """npm only: each version's published entry-point fields."""
+    unavailable: set[str] = field(default_factory=set)
+    """Versions an installer would not pick: PyPI releases with no files or only
+    yanked ones, npm versions marked deprecated."""
 
 
 def _pick_repo(urls: dict[str, str]) -> tuple[str, str] | None:
@@ -77,12 +81,20 @@ def pypi_info(data: dict[str, Any], name: str) -> PackageInfo:
     changelog = next(
         (v for k, v in urls.items() if k.strip().lower() in _CHANGELOG_KEYS and v), None
     )
+    releases: dict[str, Any] = dict(data.get("releases") or {})
     return PackageInfo(
         ecosystem=Ecosystem.PYPI,
         name=info.get("name") or name,
         repository=_pick_repo(urls),
         changelog_url=changelog,
-        versions=list((data.get("releases") or {}).keys()),
+        versions=list(releases.keys()),
+        unavailable={
+            version
+            for version, files in releases.items()
+            if not isinstance(files, list)
+            or not files
+            or all(isinstance(f, dict) and f.get("yanked") for f in files)
+        },
     )
 
 
@@ -105,6 +117,9 @@ def npm_info(data: dict[str, Any], name: str) -> PackageInfo:
         repository=repo,
         directory=directory.strip("/") if isinstance(directory, str) else None,
         versions=list(versions.keys()),
+        unavailable={
+            v for v, doc in versions.items() if isinstance(doc, dict) and doc.get("deprecated")
+        },
         manifests={
             v: manifest
             for v, doc in versions.items()
@@ -180,6 +195,10 @@ class RegistryClient:
             headers={"User-Agent": f"upgrade-impact/{__version__}"},
         )
         self._sleep = sleep
+        # One check reads a package's document for its versions and again for its
+        # notes; keep it for the life of the client (one run).
+        self._packages: dict[tuple[Ecosystem, str], PackageInfo] = {}
+        self._packages_lock = threading.Lock()
 
     def _get_json(self, url: str, *, headers: dict[str, str] | None = None) -> dict[str, Any]:
         for attempt in range(3):
@@ -204,6 +223,17 @@ class RegistryClient:
         raise RegistryError(f"GET {url} failed")  # pragma: no cover - loop always returns
 
     def package(self, ecosystem: Ecosystem, name: str) -> PackageInfo:
+        key = (ecosystem, name)
+        with self._packages_lock:
+            cached = self._packages.get(key)
+        if cached is not None:
+            return cached
+        info = self._fetch_package(ecosystem, name)
+        with self._packages_lock:
+            self._packages.setdefault(key, info)
+        return info
+
+    def _fetch_package(self, ecosystem: Ecosystem, name: str) -> PackageInfo:
         if ecosystem == Ecosystem.PYPI:
             return pypi_info(self._get_json(f"{self._pypi}/pypi/{quote(name)}/json"), name)
         # The abbreviated document is much smaller than the full one but has no

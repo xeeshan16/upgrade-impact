@@ -76,3 +76,32 @@ def test_live_registries() -> None:
     client = RegistryClient()
     assert client.package(Ecosystem.PYPI, "httpx").repository == ("encode", "httpx")
     assert client.package(Ecosystem.NPM, "express").repository == ("expressjs", "express")
+
+
+def test_unavailable_versions_are_yanked_or_empty_pypi_releases_and_deprecated_npm() -> None:
+    data: dict[str, Any] = {
+        "info": {"name": "x"},
+        "releases": {
+            "1.0.0": [{"yanked": False}],
+            "1.1.0": [{"yanked": True}, {"yanked": True}],
+            "1.2.0": [{"yanked": True}, {"yanked": False}],
+            "1.3.0": [],
+        },
+    }
+    assert pypi_info(data, "x").unavailable == {"1.1.0", "1.3.0"}
+    npm = {"name": "y", "versions": {"1.0.0": {}, "1.1.0": {"deprecated": "use 1.2"}}}
+    assert npm_info(npm, "y").unavailable == {"1.1.0"}
+
+
+def test_a_package_document_is_fetched_once_per_client() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"info": {"name": "x"}, "releases": {}})
+
+    client = RegistryClient(transport=httpx.MockTransport(handler), sleep=lambda _: None)
+    first = client.package(Ecosystem.PYPI, "x")
+    assert client.package(Ecosystem.PYPI, "x") is first
+    client.package(Ecosystem.NPM, "x")
+    assert calls == ["/pypi/x/json", "/x"]

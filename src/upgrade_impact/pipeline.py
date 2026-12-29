@@ -43,6 +43,7 @@ from upgrade_impact.notes import collect_notes
 from upgrade_impact.pricing import account
 from upgrade_impact.providers.base import ChatModel
 from upgrade_impact.providers.bounded import BoundedChat
+from upgrade_impact.ranges import resolve_ranges
 from upgrade_impact.recheck import code_names, recheck_lines
 from upgrade_impact.runtime import (
     MANIFEST_FILES,
@@ -584,6 +585,10 @@ def run_check(
         raise CheckError(
             f"no dependency bump found in {target.source}; pass --package, --from and --to"
         )
+    # Requirements such as `<2` -> `<3` or a widened `>=8,<9` -> `>=8,<10` say
+    # nothing by their lower bound; read their versions from the registry first.
+    if any(bump.is_range for bump in target.bumps):
+        target.bumps = resolve_ranges(target.bumps, registry.package)
     code_root, notes = resolve_code_root(target, repo, github, settings, env)
     report = Report(
         source=target.source, repository_root=str(code_root), warnings=[*target.warnings, *notes]
