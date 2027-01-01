@@ -1085,3 +1085,50 @@ and reading import names from the wheel is on the roadmap.
 Verified locally: ruff, ruff format, mypy strict and the full suite (938
 pass, 5 skipped; 45 new, plus 2 live tests: the PyPI one also ran locally,
 the GitHub one runs only in CI).
+
+## Maintenance — 2027-01-01: import names from the wheel
+
+CI was green on main in all three finished repositories; upgrade-impact had
+waited longest. Took the roadmap's "import names from the wheel" item,
+because a wrong import name is a silent "no impact": the index finds no usage
+and every claim settles against nothing. The last maintenance day hit it on
+real input (pip-audit#920, fixed then by adding one more table entry).
+
+Shipped:
+
+- `sources/wheels.py`: finds a zip's central directory from the file's last
+  66 KB (zip64 included), lists its names, and turns them into import names
+  (modules, packages, namespaces followed down, `-stubs`, `.data/purelib`;
+  private names and stray `tests`/`tools`/`utils`/`src` folders left out).
+- `RegistryClient.wheel_import_names`: range requests only, with the body
+  checked against `Content-Range`; a 416 for a suffix longer than a small
+  wheel asks again by offset; listings cached on disk. `pypi_info` keeps one
+  wheel URL per release (pure first).
+- `import_names.resolve_import_names`: `--import-name`, then both versions'
+  wheels plus table extras, then the table, then a guess reported as a
+  warning. Used by `check_bump` and MCP `find_usages`; `eval` and `mine`
+  unchanged so earlier numbers stay comparable.
+- `scripts/import_name_scan.py`, ADR 0017, threat model T4b.
+
+Found while measuring, fixed in the same change: versions written short
+(`protobuf 6.33 -> 7.34` in a title) matched no PyPI key, so no wheel was
+read; types-requests' 8 KB wheel answered the 64 KB suffix range with HTTP
+416; `google.cloud._storage` leaked in as a name; cron-descriptor ships a
+top-level `tools` package; and the first namespace depth limit (3) cut off
+`opentelemetry/exporter/otlp/proto/http`.
+
+Measured (locally, no model, PyPI as of 2027-01-01):
+
+- 300 real Dependabot titles, 136 packages on PyPI: the old names matched
+  nothing the package installs for 14 (15 bumps) and missed some names for
+  10 (21 bumps); 78 unchanged.
+- Labelled cases, 76 packages: 0 newly found, by construction (the miner
+  kept only bumps the old names found); 2 gain names (`pytest`'s `py`,
+  `tiktoken_ext`).
+- This repository, opentelemetry-api 1.38.0 -> 1.46.2, `--no-llm`: 0 usages
+  before, 6 now.
+- Not measured: answers on the labelled set (needs mining with the new
+  names, now on the roadmap).
+
+Verified locally: ruff, ruff format, mypy strict and the full suite (977
+pass, 6 skipped; 39 new, plus 1 live PyPI test that also ran locally).

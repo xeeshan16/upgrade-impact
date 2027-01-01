@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Python import names are read from the wheels of both versions of a bump:
+  only the zip's central directory, with one or two HTTP range requests per
+  version, cached on disk. Namespace packages (`google.protobuf`,
+  `opentelemetry.exporter.otlp.proto.http`), stub packages (`types-PyYAML`
+  checks `yaml`) and extension modules are read; private names and stray
+  `tests`/`tools` folders are not. The hand-checked table still adds names
+  (pywin32), and otherwise applies when no wheel says; a name guessed from the
+  project name is reported as a warning naming `--import-name`. Versions
+  written short (`6.33`) match PyPI's release (`6.33.0`). Index stats gain
+  `import_names_source`; long name lists are shortened in text reports. MCP
+  `find_usages` reads the newest release's wheel when not given
+  `import_names` (and is now annotated as reaching the network).
+  `scripts/import_name_scan.py`: on 300 real Dependabot titles, the old names
+  matched nothing the package installs for 14 of 136 PyPI packages. ADR 0017.
+
 - Range requirements whose lower bound does not move are read from the
   registry: an upper bound only (`numpy<2` to `numpy<3`) or Dependabot's
   widened range (`pytest>=8,<9` to `pytest>=8,<10`). Each side becomes the

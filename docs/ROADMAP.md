@@ -184,11 +184,22 @@ impact" trustworthy comes first.
 - [ ] **Local composite actions in CI jobs.** A job that installs its
   dependencies inside `uses: ./.github/actions/setup` does not count today;
   read the action's `action.yml` steps the same way.
-- [ ] **Import names from the wheel.** Import names that differ from the
+- [x] **Import names from the wheel.** Import names that differ from the
   project name come from a fixed table (`KNOWN_IMPORT_NAMES`); the live test
   on pypa/pip-audit#920 found no usage until `cyclonedx-python-lib` →
   `cyclonedx` was added. The top-level modules in the wheel's `RECORD` (one
   range request on PyPI) would answer it for every package.
+  *Done after 0.1.0 (ADR 0017), from the zip's central directory of both
+  versions' wheels. On 300 real Dependabot titles the old names matched
+  nothing for 14 of 136 PyPI packages (README).*
+- [ ] **Mine with the wheel's import names.** `mine` keeps a bump only when
+  the old names find an import at the snapshot, so bumps of `markdown-it-py`,
+  `pytest-xdist` or `types-*` packages never entered the labelled set. Mining
+  with `resolve_import_names` (and pinning the names in each case) would let
+  the eval score them.
+- [ ] **Meta-packages.** A wheel that installs no module (fastmcp 4) depends
+  on the distribution that does; reading its `Requires-Dist` from PyPI's
+  metadata and that distribution's wheel would name it instead of guessing.
 - [ ] **good first issue**: add more token formats to the secret redaction
   (`src/upgrade_impact/redact.py`) with a test per format.
 - [ ] **good first issue**: `--format sarif`, so affected lines show up in

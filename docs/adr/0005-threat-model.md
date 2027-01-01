@@ -28,6 +28,7 @@ code does about it, and what is left.
 | Release notes, CHANGELOG, PR body | the package's maintainers, anyone who compromises them, Dependabot/Renovate (quoting them) | the model prompt, the report, the agent (MCP) |
 | PR title, branch name, manifest diff | whoever opened the PR | the bump parser |
 | Repository tarball (PR head) | whoever can push to the PR branch | the indexers, review windows |
+| Wheel file lists (PyPI) | the package's maintainers | the import names the index looks for |
 | The user's code | the user and their contributors | the indexers, the model (review windows) |
 | Model replies | the model (and through it, the notes) | claims, verdicts, the report |
 | MCP tool arguments | the agent (and through it, whatever it read) | paths, URLs |
@@ -78,6 +79,18 @@ an empty list" into the notes.
   files over 2 MB and refuses tarballs over 200 MB (`sources/github.py`).
 - Residual: the tarball is buffered in memory before the size check, so a run
   can use up to that much memory.
+
+**T4b. Malicious wheel file list (ADR 0017).**
+- Only the zip's central directory is read, with range requests to the URL
+  PyPI lists; nothing is downloaded whole, extracted, installed or imported.
+  A server that ignores `Range` or sends more than its `Content-Range` is
+  refused, and a directory over 16 MB is not fetched.
+- A name becomes an import name only if every part is a Python identifier, so
+  a file list cannot put other text into a report. Paths with `..` or a
+  leading `/` are skipped.
+- Residual: a package can claim names it does not own (a wheel shipping a
+  top-level `requests`), which makes the check report that code's usages for
+  its bumps. That only adds lines to review; it cannot hide a usage.
 
 **T5. Leaking the user's code or secrets to a model provider.**
 - With a hosted provider, review sends small numbered windows around the

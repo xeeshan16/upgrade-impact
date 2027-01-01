@@ -209,7 +209,7 @@ action on the real fastapi-pagination PR on every push
 | Tool | Model? | What it returns |
 |---|---|---|
 | `assess_bump` | yes | for a PR URL, a manifest diff, or package + versions: each breaking change with its quoted note line, the code lines it reaches, and a verdict per package |
-| `find_usages` | no | every import, call (with keyword arguments or options), attribute and method use of a package |
+| `find_usages` | no | every import, call (with keyword arguments or options), attribute and method use of a package (Python import names read from the newest wheel on PyPI unless given) |
 | `get_release_notes` | no | numbered release notes between two versions, breaking-looking and instruction-like lines marked |
 
 Claude Code:
@@ -275,7 +275,12 @@ flowchart LR
    markers derived from their content, with a JSON schema. Each claim must quote the line it comes
    from. Quotes that aren't on the cited line drop the claim; symbols the notes
    never mention are set aside. See [ADR 0001](docs/adr/0001-verified-claims-then-deterministic-matching.md).
-4. **Code.** Python files are parsed with `ast`: `import httpx as h` then
+4. **Code.** A Python package's import names are read from the file list of
+   both versions' wheels on PyPI (only the zip's directory, with range
+   requests), so `markdown-it-py` is looked for as `markdown_it` and
+   `types-PyYAML` as `yaml`; when no wheel can say, the report says the name
+   was guessed. See [ADR 0017](docs/adr/0017-import-names-from-the-wheel.md).
+   Python files are parsed with `ast`: `import httpx as h` then
    `h.AsyncClient(timeout=5)` is a call to `httpx.AsyncClient` with keyword
    `timeout`, and `c = httpx.Client()` makes `c.get(url)` a call to
    `httpx.Client.get`. That also works across modules: a client created at
@@ -826,6 +831,45 @@ Cargo and `[PHP]:` titles. **This measures reading the bump, not answers**:
 the dataset's miner still reads titles by lower bound and skips `8 → 8`, so
 the labelled set has no widened bump yet (roadmap).
 
+### After 0.1.0: import names from the wheel (no model)
+
+The index needs the names a package is imported by. They came from a table
+of about forty packages or a guess from the project name, and a wrong guess
+finds no usage at all, so the bump reads as "no impact". They are now read
+from the wheels of both versions (ADR 0017). On this repository, which uses
+OpenTelemetry (run locally on 2027-01-01 at `3daa4c9`, real PyPI and
+CHANGELOG, `--no-llm`):
+
+```text
+$ upgrade-impact check --package opentelemetry-api --from 1.38.0 --to 1.46.2 --no-llm
+# before
+code: 0 usage(s) of opentelemetry_api, opentelemetry.api in 0 file(s); 124 Python file(s) scanned
+# now
+code: 6 usage(s) of opentelemetry.attributes, opentelemetry.baggage, opentelemetry.context and 8 more in 1 file(s); 124 Python file(s) scanned
+```
+
+How often the old names were wrong, with `scripts/import_name_scan.py` on the
+300 real Dependabot titles of `data/requirement-titles.tsv` (ADR 0016) and
+the labelled cases (run locally, no model, PyPI as of 2027-01-01):
+
+| packages (bumps) | 300 real titles: 136 on PyPI | labelled cases: 76 |
+|---|---|---|
+| same names | 78 (173) | 55 (117) |
+| **old names matched nothing the package installs** | **14 (15)** | 0 |
+| old names missed some of them | 10 (21) | 2 (11) |
+| the wheel drops a guessed name it does not install | 25 (39) | 18 (22) |
+| the wheel installs no module (meta-package, binary) | 2 (4) | 1 (2) |
+| no wheel for those versions | 7 (10) | 0 |
+
+The 14 include `markdown-it-py` (`markdown_it`), `pytest-xdist` (`xdist`),
+`pymdown-extensions` (`pymdownx`), `grpcio-tools` (`grpc_tools`), `PyQt6`,
+`wxPython` (`wx`), `zxing-cpp` (`zxingcpp`) and six stub packages such as
+`types-PyYAML` (`yaml`). The labelled cases show no gain **by construction**:
+`mine` kept only bumps whose package the old names found. So this measures
+finding the package, not answers on the dataset (roadmap). 22 of the 158
+title packages are other ecosystems' (Composer, Cargo), and several "no
+wheel" rows are names shared with them, at versions PyPI does not have.
+
 ### Development history (dev split)
 
 On a fixed 8-case dev sample, the day 3 code answered "review" for every case
@@ -950,8 +994,12 @@ on a span.
 - Deep imports are checked against the tarballs as written: `typesVersions`
   and `browser` field redirects are not followed (such a path is then not
   found in the start version either, so nothing is reported), Sass
-  `@import`s in `.scss` files are not indexed, and Python wheels are not
-  listed.
+  `@import`s in `.scss` files are not indexed, and Python wheels are listed
+  only for their import names, not for files a version stopped shipping.
+- Python import names come from the wheels (ADR 0017). Modules put on
+  `sys.path` by a `.pth` file, meta-packages whose wheel installs nothing
+  (fastmcp 4) and sdist-only releases fall back to the table or a guess, which
+  the report flags. The dataset miner and `eval` still use the old names.
 - Config files (`pytest.ini`, `setup.cfg`, bundler configs) are not indexed.
   JavaScript options objects are followed only when they reach a call into
   the package through bindings, local functions and relative imports; an
