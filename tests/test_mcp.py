@@ -87,7 +87,7 @@ def test_tools_are_listed_with_schemas(server: StdioServer) -> None:
     tools = {t["name"]: t for t in reply["result"]["tools"]}
     assert set(tools) == {"assess_bump", "find_usages", "get_release_notes"}
     assert tools["find_usages"]["annotations"]["readOnlyHint"] is True
-    assert tools["find_usages"]["annotations"]["openWorldHint"] is False
+    assert tools["find_usages"]["annotations"]["openWorldHint"] is True
     assert tools["assess_bump"]["outputSchema"]["required"] == ["verdict", "bumps"]
     assert "untrusted" in INSTRUCTIONS
 
@@ -167,6 +167,11 @@ def test_find_usages(server: StdioServer) -> None:
     assert "app/http.py" in structured["files"]
     text = _text(reply)
     assert "L9  httpx.Client  [call]  (proxies=, timeout=)" in text
+    # the mocked PyPI document lists only sdists, so the name is a reported guess
+    assert structured["import_names_source"] == "guess"
+    assert "note: import names of httpx guessed" in text
+    given = _call(server, "find_usages", {"package": "httpx", "import_names": ["httpx"]})
+    assert given["result"]["structuredContent"]["import_names_source"] == "option"
 
     only = _call(server, "find_usages", {"package": "httpx", "symbols": ["AsyncClient"]})
     symbols = {u["symbol"] for u in only["result"]["structuredContent"]["usages"]}

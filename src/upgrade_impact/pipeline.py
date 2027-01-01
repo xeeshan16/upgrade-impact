@@ -23,9 +23,10 @@ from upgrade_impact.gaps import dependency_lines, thin_notes
 from upgrade_impact.guard import suspicious_lines
 from upgrade_impact.guides import with_guides
 from upgrade_impact.history import apply_history, with_history
+from upgrade_impact.import_names import resolve_import_names
 from upgrade_impact.index.javascript import JS_SUFFIXES, index_js_repository
 from upgrade_impact.index.pyconfig import index_config
-from upgrade_impact.index.python import import_names_for, index_repository
+from upgrade_impact.index.python import index_repository
 from upgrade_impact.lockfiles import LOCKFILES
 from upgrade_impact.match import match_claims
 from upgrade_impact.models import (
@@ -257,7 +258,7 @@ def check_bump(
     report.notes_lines = len(notes.lines)
     report.unread_guides = list(notes.unread_guides)
 
-    names, usages = _index(report, code_root, import_names)
+    names, usages = _index(report, code_root, import_names, registry)
     floor = project_floor(code_root, bump.ecosystem)
     # Deterministic, from the registry's manifests: deep imports the new `exports`
     # map hides and CommonJS builds that were dropped, and (from the two tarballs'
@@ -450,15 +451,24 @@ def _review(
 
 
 def _index(
-    report: BumpReport, code_root: Path, import_names: list[str] | None
+    report: BumpReport,
+    code_root: Path,
+    import_names: list[str] | None,
+    registry: RegistryClient | None = None,
 ) -> tuple[list[str], list[Usage]]:
     """The package's import names and this code's usages of it (stats on ``report``)."""
     bump = report.bump
     with get_telemetry().stage("index", language=bump.ecosystem.value) as stage:
         if bump.ecosystem == Ecosystem.PYPI:
-            names = import_names or import_names_for(bump.package)
+            chosen = resolve_import_names(
+                bump.package, [bump.from_version, bump.to_version], registry, import_names
+            )
+            names = chosen.names
+            report.warnings.extend(chosen.warnings)
+            stage.set("import_names_source", chosen.source)
             index = index_repository(code_root, names)
             usages, report.index = index.usages, index.stats
+            report.index.import_names_source = chosen.source
             # Settings and values in the package's config sections: how pytest
             # plugins, linters and type checkers are used without an import.
             config = index_config(code_root, bump.package, names)

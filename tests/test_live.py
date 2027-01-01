@@ -117,3 +117,25 @@ def test_check_a_real_widened_range_pr(tmp_path: Path) -> None:
     assert result.bump.resolution is not None
     assert any(v.startswith("11.0") for v in result.notes_versions), result.notes_versions
     assert result.index.files_importing > 0
+
+
+@pytest.mark.live
+@live
+def test_import_names_from_real_wheels(tmp_path: Path) -> None:
+    """Project names that the old guess got wrong, read from their wheels on PyPI
+    (only the zip directory is fetched). None of them is in the hand-checked table."""
+    from upgrade_impact.import_names import resolve_import_names
+    from upgrade_impact.index.python import KNOWN_IMPORT_NAMES
+
+    registry = RegistryClient(cache_dir=tmp_path)
+    expected = {
+        ("markdown-it-py", "4.0.0"): "markdown_it",
+        ("pytest-xdist", "3.6.1"): "xdist",
+        ("types-PyYAML", "6.0.12.20240917"): "yaml",
+        ("protobuf", "6.33"): "google.protobuf",  # written short, as titles do
+    }
+    for (package, version), name in expected.items():
+        assert package.lower() not in KNOWN_IMPORT_NAMES or package == "protobuf"
+        chosen = resolve_import_names(package, [version], registry)
+        assert chosen.source == "wheel", (package, chosen.warnings)
+        assert name in chosen.names, (package, chosen.names)

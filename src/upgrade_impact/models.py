@@ -413,6 +413,12 @@ class IndexStats(BaseModel):
     usages: int = 0
     parse_errors: int = 0
     import_names: list[str] = Field(default_factory=list)
+    import_names_source: str | None = Field(
+        default=None,
+        description="Python: how the import names were chosen: option (--import-name), "
+        "wheel (the files the versions' wheels install), table (a hand-checked list) or "
+        "guess (from the project name).",
+    )
     config_files: int = Field(
         default=0, description="Config files with a section the package reads (Python)."
     )

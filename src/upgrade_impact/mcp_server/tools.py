@@ -30,8 +30,9 @@ from upgrade_impact.bump import BumpError
 from upgrade_impact.config import ConfigError, Settings
 from upgrade_impact.extract import uncovered_lines
 from upgrade_impact.guard import suspicious_lines
+from upgrade_impact.import_names import resolve_import_names
 from upgrade_impact.index.javascript import index_js_repository
-from upgrade_impact.index.python import import_names_for, index_repository
+from upgrade_impact.index.python import index_repository
 from upgrade_impact.mcp_server.protocol import InvalidParamsError, Progress, Tool, ToolResult
 from upgrade_impact.models import Bump, ClaimStatus, Ecosystem, Report, Usage
 from upgrade_impact.pipeline import (
@@ -320,8 +321,16 @@ class Toolbox:
         symbols = _str_list(args, "symbols")
         limit = _int(args, "limit", 200, 1, 2000)
         progress(0, None, f"indexing {root}")
+        notices: list[str] = []
+        source = "option" if names else "package name"
         if ecosystem == Ecosystem.PYPI:
-            names = names or import_names_for(package)
+            if not names:
+                registry = self.services.registry()
+                try:
+                    chosen = resolve_import_names(package, [], registry)
+                finally:
+                    registry.close()
+                names, notices, source = chosen.names, chosen.warnings, chosen.source
             index = index_repository(root, names)
             usages, stats = index.usages, index.stats
         else:
@@ -339,7 +348,7 @@ class Toolbox:
         )
         if symbols:
             head += f"; filtered to {', '.join(symbols)}"
-        lines = [head]
+        lines = [head, *(f"note: {n}" for n in notices)]
         current = None
         for usage in shown:
             if usage.path != current:
@@ -354,6 +363,7 @@ class Toolbox:
                 "package": package,
                 "ecosystem": ecosystem.value,
                 "import_names": names,
+                "import_names_source": source,
                 "count": len(usages),
                 "files": files,
                 "usages": [
@@ -460,7 +470,6 @@ class Toolbox:
 
     def tools(self) -> list[Tool]:
         network = {"readOnlyHint": True, "openWorldHint": True, "idempotentHint": True}
-        local = {"readOnlyHint": True, "openWorldHint": False, "idempotentHint": True}
         bump_props: dict[str, Any] = {
             "pr_url": {
                 "type": "string",
@@ -522,7 +531,9 @@ class Toolbox:
                 description="Every place this repository imports or calls a package: "
                 "imports, calls with their keyword arguments or options, attributes, "
                 "methods on instances, re-exports (Python and JavaScript/TypeScript). No "
-                "model call; fast. Use to see what an upgrade could touch.",
+                "model call; fast. For Python, the import names are read from the newest "
+                "wheel's file list on PyPI (a few KB) unless import_names is given. Use to see "
+                "what an upgrade could touch.",
                 input_schema={
                     "type": "object",
                     "properties": {
@@ -538,8 +549,8 @@ class Toolbox:
                         "import_names": {
                             "type": "array",
                             "items": {"type": "string"},
-                            "description": "Import names, when not the obvious one "
-                            "(e.g. PyYAML -> yaml).",
+                            "description": "Import names to use instead of the ones read "
+                            "from PyPI (e.g. PyYAML -> yaml); given, no network is used.",
                         },
                         "limit": {"type": "integer", "minimum": 1, "maximum": 2000},
                     },
@@ -555,7 +566,7 @@ class Toolbox:
                     "required": ["count", "usages"],
                 },
                 handler=self._guarded(self.find_usages),
-                annotations=local,
+                annotations=network,
             ),
             Tool(
                 name="get_release_notes",

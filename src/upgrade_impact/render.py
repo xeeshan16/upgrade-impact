@@ -348,7 +348,7 @@ def _text_header(report: BumpReport) -> list[str]:
         *([f"versions: {bump.resolution}"] if bump.resolution else []),
         notes,
         f"code: {idx.usages - idx.config_usages} usage(s) of "
-        f"{', '.join(idx.import_names) or bump.package} "
+        f"{_names_text(idx.import_names) or bump.package} "
         f"in {idx.files_importing} file(s); "
         f"{idx.files_scanned} {_LANGUAGE[bump.ecosystem]} file(s) scanned" + _config_text(idx),
         _VERDICT_TEXT[report.verdict],
@@ -388,6 +388,14 @@ def _text_overview(report: Report) -> list[str]:
     out.extend(f"  {b.verdict:<9}  {_bump_line(b)}" for b in report.ordered())
     out.append("")
     return out
+
+
+def _names_text(names: list[str], shown: int = 3) -> str:
+    """Import names for one line: a namespace package's wheel can install a dozen
+    (the JSON report keeps them all)."""
+    if len(names) <= shown + 1:
+        return ", ".join(names)
+    return f"{', '.join(names[:shown])} and {len(names) - shown} more"
 
 
 def render_text(report: Report) -> str:
